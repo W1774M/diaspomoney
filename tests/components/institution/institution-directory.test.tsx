@@ -38,7 +38,7 @@ beforeEach(() => {
 
 describe('InstitutionDirectory', () => {
   beforeEach(() => {
-    const stored = [
+    const stored: { id: string; name: string; note?: string; createdAt: string }[] = [
       { id: 'entree-1', name: 'Awa Diallo', note: 'Cardiologie', createdAt: '2026-01-01T00:00:00.000Z' },
     ];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
