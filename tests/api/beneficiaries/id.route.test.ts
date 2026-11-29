@@ -143,9 +143,21 @@ describe('/api/beneficiaries/[id]', () => {
     expect((await del()).status).toBe(401);
   });
 
+  it('PUT renvoie le motif quand l’identifiant manque', async () => {
+    const res = await put({ firstName: 'Awa' }, '');
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error).toBe('ID de bénéficiaire requis');
+    expect(body.details).toBe('ID de bénéficiaire requis');
+    expect(updateBeneficiary).not.toHaveBeenCalled();
+  });
+
   it('DELETE propage une erreur facade', async () => {
     deleteBeneficiary.mockResolvedValue({ success: false, error: 'Introuvable' });
-    expect((await del()).status).toBe(400);
+    const res = await del();
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.error).toBe('Introuvable');
   });
 
   it('DELETE réussit', async () => {

@@ -86,12 +86,21 @@ export async function handleApiRoute<T>(
         'API error',
       );
 
+      const textDetail =
+        typeof error.details === 'string' && error.details.trim() !== ''
+          ? error.details
+          : undefined;
+
       return NextResponse.json(
         {
           success: false,
-          error: error.message,
+          error: textDetail ?? error.message,
           code: error.code,
-          ...(error.details && typeof error.details === 'object' ? { details: error.details as Record<string, unknown> } : {}),
+          ...(textDetail
+            ? { details: textDetail }
+            : error.details && typeof error.details === 'object'
+              ? { details: error.details as Record<string, unknown> }
+              : {}),
           ...(reqId && { requestId: reqId }),
         },
         { status: error.statusCode },
