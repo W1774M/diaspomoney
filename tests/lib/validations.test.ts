@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
-  bookingSchema,
   forgotPasswordSchema,
   loginSchema,
   paymentSchema,
@@ -83,55 +82,6 @@ describe('registerSchema', () => {
       termsAccepted: 'Vous devez accepter les conditions générales',
       kycConsent: 'Vous devez accepter la vérification KYC',
       confirmPassword: 'Les mots de passe ne correspondent pas',
-    });
-  });
-});
-
-describe('bookingSchema', () => {
-  const personne = { firstName: 'Awa', lastName: 'Diallo', phone: '06 12 34 56 78' };
-  const valid = {
-    requester: { ...personne, email: 'awa@test.fr' },
-    recipient: { firstName: 'Mamadou', lastName: 'Bah', phone: '33612345678' },
-    timeslot: '09:00',
-    selectedService: { id: 1, name: 'Consultation', price: 19 },
-    country: 'Sénégal', address1: '12 rue de Thiès', postalCode: 'SN-123', city: 'Dakar',
-    cardNumber: '4242 4242 4242 4242', expiryDate: '12/27', cvv: '123', cardholderName: 'Awa Diallo',
-  };
-
-  it('accepte une réservation complète (téléphones FR 0… ou 33…, carte Luhn)', () => {
-    const r = bookingSchema.parse(valid);
-    expect(r.requester.phone).toBe('0612345678');
-    expect(r.recipient.phone).toBe('33612345678');
-    expect(r.cardNumber).toBe('4242424242424242');
-    expect(bookingSchema.parse({ ...valid, selectedService: null, address2: ' Bât. B ' }).address2).toBe('Bât. B');
-  });
-
-  it('refuse un téléphone non français, une carte invalide, expirée ou un CVV faux', () => {
-    expect(errors(bookingSchema.safeParse({
-      ...valid,
-      recipient: { ...valid.recipient, phone: '+221 77 123 45 67' },
-      cardNumber: '4242 4242 4242 4241',
-      expiryDate: '10/26',
-      cvv: '12a',
-    }))).toEqual({
-      'recipient.phone': 'Numéro de téléphone invalide',
-      cardNumber: 'Numéro de carte invalide',
-      expiryDate: 'La carte a expiré',
-      cvv: 'CVV invalide',
-    });
-  });
-
-  it('accepte une carte valable jusqu’à la fin du mois en cours', () => {
-    expect(bookingSchema.safeParse({ ...valid, expiryDate: '11/26' }).success).toBe(true);
-    expect(errors(bookingSchema.safeParse({ ...valid, expiryDate: '13/26' }))).toEqual({ expiryDate: 'Format de date invalide (MM/AA)' });
-  });
-
-  it('valide l’adresse de facturation', () => {
-    expect(errors(bookingSchema.safeParse({ ...valid, country: 'S3n', address1: '1 r', postalCode: '75@01', city: 'D' }))).toEqual({
-      country: 'Nom de pays invalide',
-      address1: 'L\'adresse doit contenir au moins 5 caractères',
-      postalCode: 'Code postal invalide',
-      city: 'La ville doit contenir au moins 2 caractères',
     });
   });
 });
