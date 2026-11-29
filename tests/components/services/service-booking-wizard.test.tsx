@@ -194,6 +194,7 @@ describe('Assistant de réservation de service', () => {
 
     expect(calls[0]).toMatchObject({ url: '/api/bookings/track-progress', method: 'POST', body: { step: 1 } });
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).clientInfo.firstName).toBe('Awa');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).currentStep).toBe(2);
 
     expect(screen.getByRole('heading', { name: 'Sélectionnez le service' })).toBeInTheDocument();
     // Le service important passe en tête
@@ -442,6 +443,17 @@ describe('Assistant de réservation de service', () => {
   });
 
   describe('brouillon', () => {
+    it('reprend l’étape suivante, pas celle qui vient d’être validée', async () => {
+      const { unmount } = render(<ServiceBookingWizard initialServiceType="EDUCATION" />);
+      fillPeople();
+      await next();
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).currentStep).toBe(2);
+      unmount();
+      render(<ServiceBookingWizard initialServiceType="EDUCATION" />);
+      expect(screen.getByRole('heading', { name: 'Sélectionnez le service' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Prénom du client')).not.toBeInTheDocument();
+    });
+
     it('reprend l’étape enregistrée et l’identifiant de brouillon', async () => {
       localStorage.setItem(
         STORAGE_KEY,
