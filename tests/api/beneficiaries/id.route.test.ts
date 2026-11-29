@@ -26,18 +26,19 @@ import { PUT, DELETE } from '@/app/api/beneficiaries/[id]/route';
 const BEN_ID = '507f1f77bcf86cd799439011';
 const USER_ID = '507f1f77bcf86cd799439099';
 
-function params(id = BEN_ID) {
-  return { params: { id } };
+function params(id = BEN_ID, asPromise = false) {
+  const value = { id };
+  return { params: asPromise ? Promise.resolve(value) : value };
 }
 
-function put(body: unknown, id = BEN_ID) {
+function put(body: unknown, id = BEN_ID, asPromise = false) {
   return PUT(
     new NextRequest(`http://localhost/api/beneficiaries/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
-    params(id),
+    params(id, asPromise),
   );
 }
 
@@ -91,6 +92,36 @@ describe('/api/beneficiaries/[id]', () => {
       USER_ID,
       BEN_ID,
       expect.objectContaining({ firstName: 'Awa', lastName: 'Diallo' }),
+    );
+  });
+
+  it('PUT lit l’identifiant quand Next le passe dans une Promise', async () => {
+    const res = await put(
+      {
+        firstName: 'Garsande',
+        lastName: 'Meridio',
+        relationship: 'SPOUSE',
+        phone: '+33777777777',
+        location: {
+          address: '14 Chem. du Quesnot',
+          city: 'Oissel',
+          country: 'France',
+          postalCode: '76350',
+        },
+      },
+      BEN_ID,
+      true,
+    );
+    expect(res.status).toBe(200);
+    expect(updateBeneficiary).toHaveBeenCalledWith(
+      USER_ID,
+      BEN_ID,
+      expect.objectContaining({
+        firstName: 'Garsande',
+        lastName: 'Meridio',
+        relationship: 'SPOUSE',
+        phone: '+33777777777',
+      }),
     );
   });
 
