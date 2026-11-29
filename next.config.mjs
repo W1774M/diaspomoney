@@ -1,5 +1,6 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
+const { withSentryConfig } = require('@sentry/nextjs/config');
 // Use webpack from Next.js's bundled version (webpack is not a direct dependency)
 const webpack = require('next/dist/compiled/webpack/webpack-lib');
 
@@ -234,6 +235,57 @@ const nextConfig = {
     }
     return config;
   },
+
+  // Le SDK activerait les maps navigateur dès qu'un jeton est présent. On les
+  // laisse éteintes : l'instrumentation Sentry est serveur, et ces maps font
+  // déborder la mémoire au build.
+  productionBrowserSourceMaps: false,
 };
 
-export default nextConfig;
+/**
+ * Source maps serveur envoyées à Sentry pendant le build Docker, pour des piles
+ * d'erreurs lisibles. Actif seulement avec SENTRY_AUTH_TOKEN, SENTRY_ORG et
+ * SENTRY_PROJECT : sinon (poste local, CI des tests), la configuration est inchangée.
+ * Aucune instrumentation automatique ajoutée. Un échec d'envoi (jeton expiré,
+ * Sentry injoignable) n'interrompt pas le build.
+ */
+const sentryUpload = Boolean(
+  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
+);
+
+function withServerSourceMaps(config) {
+  const wrapped = withSentryConfig(config, {
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    ...(process.env.SENTRY_URL ? { sentryUrl: process.env.SENTRY_URL } : {}),
+    silent: false,
+    telemetry: false,
+    errorHandler: (err) => {
+      console.warn(`[sentry] source maps non envoyées : ${err.message}`);
+    },
+    release: { create: false, inject: false },
+    sourcemaps: { deleteSourcemapsAfterUpload: true },
+    widenClientFileUpload: false,
+    buildTimeInstrumentation: false,
+    webpack: {
+      autoInstrumentServerFunctions: false,
+      autoInstrumentMiddleware: false,
+      autoInstrumentAppDirectory: false,
+      automaticVercelMonitors: false,
+    },
+    reactComponentAnnotation: { enabled: false },
+  });
+  const sentryWebpack = wrapped.webpack;
+  wrapped.webpack = (webpackConfig, context) => {
+    const out = typeof sentryWebpack === 'function'
+      ? sentryWebpack(webpackConfig, context)
+      : webpackConfig;
+    if (!context.isServer) out.devtool = false;
+    return out;
+  };
+  wrapped.productionBrowserSourceMaps = false;
+  return wrapped;
+}
+
+export default sentryUpload ? withServerSourceMaps(nextConfig) : nextConfig;

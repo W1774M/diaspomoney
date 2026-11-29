@@ -86,6 +86,9 @@ services:
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC:-/api/home-dialog-ad}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF:-/services/health}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT:-Offre DiaspoMoney à 2 euros}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+        SENTRY_URL: ${SENTRY_URL:-}
     image: diaspomoney:dev
     container_name: diaspomoney-app-dev
     environment:
@@ -140,6 +143,9 @@ services:
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC:-/api/home-dialog-ad}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF:-/services/health}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT:-Offre DiaspoMoney à 2 euros}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+        SENTRY_URL: ${SENTRY_URL:-}
     image: diaspomoney:rct
     container_name: diaspomoney-app-rct
     environment:
@@ -196,6 +202,9 @@ services:
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC:-/api/home-dialog-ad}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF:-/services/health}
         NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT: ${NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT:-Offre DiaspoMoney à 2 euros}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+        SENTRY_URL: ${SENTRY_URL:-}
     image: diaspomoney:prod
     container_name: diaspomoney-app-prod
     environment:
