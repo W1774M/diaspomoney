@@ -6,10 +6,12 @@ import { ExternalLink, Megaphone } from 'lucide-react';
 import { useState } from 'react';
 import { AnnouncementsPanel } from './_components/AnnouncementsPanel';
 import { BannerMessagesPanel } from './_components/BannerMessagesPanel';
+import { VideosPanel } from './_components/VideosPanel';
 
 const TABS = [
   { key: 'banner', label: 'Bandeau défilant' },
   { key: 'announcement', label: 'Annonce d’accueil' },
+  { key: 'videos', label: 'Vidéos' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -63,7 +65,7 @@ function HomeContentPageContent() {
       </div>
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'banner' ? <BannerMessagesPanel /> : <AnnouncementsPanel />}
+        {tab === 'banner' ? <BannerMessagesPanel /> : tab === 'announcement' ? <AnnouncementsPanel /> : <VideosPanel />}
       </div>
     </div>
   );

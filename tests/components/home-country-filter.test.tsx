@@ -77,7 +77,8 @@ describe('Filtre des cliniques par pays (home)', () => {
     // « Voir tous les pays » retire le filtre.
     act(() => fireEvent.click(within(status).getByRole('button', { name: /Voir tous les pays/ })));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByText('Santé à Douala')).toBeInTheDocument();
+    expect(screen.queryByText('Santé à Douala')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Santé').some((el) => !el.closest('article'))).toBe(true);
   });
 
   it('un second clic sur le pays actif retire le filtre', async () => {

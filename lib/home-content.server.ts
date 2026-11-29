@@ -11,9 +11,12 @@ import {
   type HomeBannerMessage,
   type PublicHomeContent,
 } from '@/lib/home-content';
+import { listPublicHomeVideos } from '@/lib/home-videos.server';
+import { HOME_VIDEOS } from '@/components/features/home/home-videos';
 import {
   HomeAnnouncementModel,
   HomeBannerMessageModel,
+  HomeVideoModel,
   type HomeAnnouncementDocument,
   type HomeBannerMessageDocument,
 } from '@/models/HomeContent';
@@ -105,7 +108,11 @@ export async function listAnnouncements() {
 
 async function loadPublicHomeContent(): Promise<PublicHomeContent> {
   try {
-    const [messages, announcements] = await Promise.all([listBannerMessages(), listAnnouncements()]);
+    const [messages, announcements, videos] = await Promise.all([
+      listBannerMessages(),
+      listAnnouncements(),
+      listPublicHomeVideos(),
+    ]);
     const now = Date.now();
     const announcement = pickCurrentAnnouncement(announcements, now);
     const bannerMessages = messages
@@ -116,7 +123,7 @@ async function loadPublicHomeContent(): Promise<PublicHomeContent> {
           ? { ...message, linkType: 'none' as const }
           : message,
       );
-    return { bannerMessages, announcement };
+    return { bannerMessages, announcement, videos };
   } catch (error) {
     // Pas de base (build) ou panne : bandeau d'origine, sans fenêtre.
     logger.warn({ error: (error as Error).message }, 'Home content unavailable, using defaults');
@@ -127,6 +134,7 @@ async function loadPublicHomeContent(): Promise<PublicHomeContent> {
         linkType: message.linkType === 'announcement' ? 'none' : message.linkType,
       })),
       announcement: null,
+      videos: HOME_VIDEOS,
     };
   }
 }
@@ -149,7 +157,9 @@ export async function deleteAnnouncementImageIfUnused(imageUrl: string | undefin
   if (!imageUrl?.startsWith(ANNOUNCEMENT_IMAGE_PATH)) return;
   const id = imageUrl.slice(ANNOUNCEMENT_IMAGE_PATH.length);
   if (!ObjectId.isValid(id)) return;
-  const stillUsed = await HomeAnnouncementModel.exists({ imageUrl });
+  const stillUsed =
+    (await HomeAnnouncementModel.exists({ imageUrl })) ||
+    (await HomeVideoModel.exists({ thumbnail: imageUrl }));
   if (stillUsed) return;
   const images = await getCollection(ANNOUNCEMENT_IMAGES_COLLECTION);
   await images.deleteOne({ _id: new ObjectId(id) });
