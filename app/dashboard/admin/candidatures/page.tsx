@@ -6,6 +6,7 @@ import { ROLES } from '@/lib/constants';
 import {
   PROVIDER_APPLICATION_STATUSES,
   PROVIDER_APPLICATION_STATUS_LABELS,
+  providerApplicationDocumentLabel,
   type ProviderApplication,
   type ProviderApplicationStatus,
 } from '@/lib/provider-applications';
@@ -293,6 +294,20 @@ function CandidaturesContent() {
                             </Link>
                           )}
                         </div>
+                      )}
+                      {a.documents.length > 0 && (
+                        <ul className="mt-2 space-y-1">
+                          {a.documents.map((document) => (
+                            <li key={document.fileId}>
+                              <a
+                                href={`/api/provider-applications/files/${document.fileId}`}
+                                className="text-xs text-brand-700 hover:underline"
+                              >
+                                {providerApplicationDocumentLabel(document.kind)}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </td>
                     <td className="px-4 py-3">

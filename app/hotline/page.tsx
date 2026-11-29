@@ -337,7 +337,7 @@ export default function HotlinePage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Phone className="w-4 h-4 text-brand-700 flex-shrink-0" />
-                  <span>+33 (0) 6 51 27 65 70 • +33 (0) 7 58 32 05 74</span>
+                  <span>+33 (0) 6 51 27 65 70</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4 text-brand-700 flex-shrink-0" />

@@ -19,7 +19,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.google-analytics.com https://js.stripe.com https://static.cloudflareinsights.com",
   "connect-src 'self' https://api.diaspomoney.fr https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://api.stripe.com https://*.sentry.io https://*.ingest.sentry.io https://cloudflareinsights.com",
-  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.googletagmanager.com",
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.googletagmanager.com https://www.youtube-nocookie.com https://player.vimeo.com",
+  "media-src 'self' blob: https:",
   'upgrade-insecure-requests',
 ].join('; ');
 
