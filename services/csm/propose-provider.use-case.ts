@@ -37,6 +37,11 @@ export interface ProposeProviderContext {
   baseUrl?: string;
 }
 
+/** Un SIRET français fait 14 chiffres ; un registre étranger est conservé tel quel. */
+function isSiret(value: string | undefined): boolean {
+  return typeof value === 'string' && value.replace(/\s/g, '').length === 14 && /^\d+$/.test(value.replace(/\s/g, ''));
+}
+
 function isProvider(doc: any): boolean {
   const roles: string[] = Array.isArray(doc?.roles) ? doc.roles.map(String) : [];
   return roles.some(r => r.toUpperCase() === ROLES.PROVIDER);
@@ -123,7 +128,18 @@ export async function proposeProviderForCsm(
       ...(proposal.category ? { category: proposal.category } : {}),
       specialties: [],
       isVerified: false,
-      ...(isInstitution ? { institution: { legalName: providerName } } : {}),
+      ...(isInstitution
+        ? {
+            institution: {
+              legalName: providerName,
+              registrationNumber: proposal.registrationNumber,
+              managerName: proposal.managerName,
+              ...(isSiret(proposal.registrationNumber)
+                ? { registrationNumbers: { siret: proposal.registrationNumber!.replace(/\s/g, '') } }
+                : {}),
+            },
+          }
+        : {}),
       ...(proposal.city ? { professionalAddress: { city: proposal.city } } : {}),
     },
     csmProposal,

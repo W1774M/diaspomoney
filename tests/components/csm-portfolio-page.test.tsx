@@ -3,15 +3,18 @@
  * tout) mais n'a pas de portefeuille ; l'API exige le rôle CSM et répondait
  * 403. La page doit l'expliquer sans appeler l'API.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }));
+const { mockUseAuth, addError } = vi.hoisted(() => ({
+  mockUseAuth: vi.fn(),
+  addError: vi.fn(),
+}));
 
 vi.mock('@/hooks/auth/useAuth', () => ({ useAuth: () => mockUseAuth() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/components/ui/Notification', () => ({
-  useNotificationManager: () => ({ addError: vi.fn(), addSuccess: vi.fn() }),
+  useNotificationManager: () => ({ addError, addSuccess: vi.fn() }),
 }));
 vi.mock('@/components/dashboard/DashboardHeader', () => ({
   default: () => <div>En-tête portefeuille</div>,
@@ -69,6 +72,36 @@ describe('Page portefeuille CSM', () => {
     expect(await screen.findByText('Ajouter un prestataire')).toBeInTheDocument();
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith('/api/csm/portfolio/providers'),
+    );
+  });
+
+  it('demande le SIRET et le nom du gérant pour un établissement', async () => {
+    sessionWith(['CSM']);
+    render(<CSMPorfolioPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Ajouter un prestataire' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /SIRET \/ registre de commerce/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Établissement / entreprise' }));
+
+    const siret = screen.getByRole('textbox', { name: /SIRET \/ registre de commerce/ });
+    const manager = screen.getByRole('textbox', { name: /Nom du gérant/ });
+    expect(siret).toBeRequired();
+    expect(manager).toBeRequired();
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Nom de l'établissement/ }), {
+      target: { value: 'Clinique du Port' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'E-mail' }), {
+      target: { value: 'contact@clinique.sn' },
+    });
+    const form = screen.getByRole('button', { name: /Ajouter au portefeuille/ }).closest('form');
+    fireEvent.submit(form!);
+
+    expect(addError).toHaveBeenCalledWith('Indiquez le SIRET ou le registre de commerce');
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/csm/portfolio/providers',
+      expect.objectContaining({ method: 'POST' }),
     );
   });
 

@@ -348,6 +348,16 @@ function UserDetailPageContent() {
                         </p>
                       </div>
                     )}
+                    {(user.providerInfo as any).institution.managerName && (
+                      <div>
+                        <label className='block text-sm font-medium text-gray-700 mb-1'>
+                          Nom du gérant
+                        </label>
+                        <p className='text-gray-900'>
+                          {(user.providerInfo as any).institution.managerName}
+                        </p>
+                      </div>
+                    )}
                     {(user.providerInfo as any).institution.registrationNumber && (
                       <div>
                         <label className='block text-sm font-medium text-gray-700 mb-1'>
