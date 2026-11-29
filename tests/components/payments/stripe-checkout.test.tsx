@@ -107,6 +107,52 @@ describe('StripeCheckout', () => {
     expect(intentCalls).toHaveLength(1);
   });
 
+  it('ne relance pas l’intention si metadata et onError changent seulement d’identité', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    intentResponse = async () => {
+      await gate;
+      return { ok: true, json: async () => ({ clientSecret: 'cs_1', paymentIntentId: 'pi_1' }) };
+    };
+    const StripeCheckout = await load();
+    const { rerender } = render(
+      <StripeCheckout amountInMinorUnit={4250} metadata={{ serviceId: 's1' }} onSuccess={vi.fn()} onError={vi.fn()} />,
+    );
+    await waitFor(() => expect(intentCalls).toHaveLength(1));
+    rerender(
+      <StripeCheckout amountInMinorUnit={4250} metadata={{ serviceId: 's1' }} onSuccess={vi.fn()} onError={vi.fn()} />,
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(intentCalls).toHaveLength(1);
+    release();
+    expect(await screen.findByTestId('elements')).toBeInTheDocument();
+  });
+
+  it('relance l’intention si le contenu de metadata change avant la réponse', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    intentResponse = async () => {
+      await gate;
+      return { ok: true, json: async () => ({ clientSecret: 'cs_1', paymentIntentId: 'pi_1' }) };
+    };
+    const StripeCheckout = await load();
+    const { rerender } = render(
+      <StripeCheckout amountInMinorUnit={4250} metadata={{ serviceId: 's1' }} onSuccess={vi.fn()} />,
+    );
+    await waitFor(() => expect(intentCalls).toHaveLength(1));
+    rerender(
+      <StripeCheckout amountInMinorUnit={4250} metadata={{ serviceId: 's2' }} onSuccess={vi.fn()} />,
+    );
+    await waitFor(() => expect(intentCalls).toHaveLength(2));
+    expect(intentCalls[1]!.body.metadata).toEqual({ serviceId: 's2' });
+    release();
+    expect(await screen.findByTestId('elements')).toBeInTheDocument();
+  });
+
   it('recharge la page sur « Réessayer »', async () => {
     intentResponse = async () => ({ ok: true, json: async () => ({}) });
     const reload = vi.fn();
