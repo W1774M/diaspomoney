@@ -134,15 +134,18 @@ describe('lib/api/error-handler', () => {
       expect(payload.details).toBeUndefined();
     });
 
-    it('devrait gérer une ApiError avec details non-objet', async () => {
+    it('renvoie un détail texte comme message, pas seulement « Erreur de validation »', async () => {
       const req = new NextRequest('http://localhost:3000/api/test');
       const handler = async () => {
-        throw new ApiError(400, 'Erreur', 'ERROR', 'string details');
+        throw ApiErrors.VALIDATION_ERROR('ID de bénéficiaire requis');
       };
 
       const res = await handleApiRoute(req, handler, 'api/test');
       const payload = await res.json();
-      expect(payload.details).toBeUndefined(); // Seuls les objets sont inclus
+      expect(res.status).toBe(400);
+      expect(payload.error).toBe('ID de bénéficiaire requis');
+      expect(payload.details).toBe('ID de bénéficiaire requis');
+      expect(payload.code).toBe('VALIDATION_ERROR');
     });
 
     it('devrait préserver un statusCode custom (ex: 429) au lieu de renvoyer 500', async () => {
