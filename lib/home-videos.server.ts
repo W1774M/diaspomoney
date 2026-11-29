@@ -82,8 +82,7 @@ export async function storeHomeVideoFile(
 ): Promise<string> {
   const bucket = await homeVideoBucket();
   const upload = bucket.openUploadStream('home-video', {
-    contentType,
-    metadata: { uploadedBy },
+    metadata: { uploadedBy, contentType },
   });
   // Uint8Array est itérable octet par octet : Readable.from en ferait des nombres.
   await pipeline(Readable.from([Buffer.from(bytes)]), upload);
@@ -104,7 +103,9 @@ export async function openHomeVideoFile(id: string): Promise<OpenHomeVideoFile |
   if (!file) return null;
   return {
     size: file.length,
-    contentType: file.contentType || 'application/octet-stream',
+    contentType:
+      (file.metadata as { contentType?: string } | undefined)?.contentType ||
+      'application/octet-stream',
     open: (range) => bucket.openDownloadStream(objectId, range),
   };
 }

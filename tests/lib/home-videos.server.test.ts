@@ -141,7 +141,7 @@ describe('vidéos de l’accueil — base', () => {
     expect(url).toBe(`/api/home-videos/files/${FILE_ID}`);
 
     mocks.bucketFind.mockReturnValue({
-      next: async () => ({ length: 3, contentType: 'video/mp4' }),
+      next: async () => ({ length: 3, metadata: { contentType: 'video/mp4' } }),
     });
     const opened = await openHomeVideoFile(FILE_ID);
     expect(opened?.size).toBe(3);
