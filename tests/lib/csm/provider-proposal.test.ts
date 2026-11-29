@@ -33,6 +33,15 @@ describe('ProviderProposalSchema', () => {
     ).toBe(false);
     expect(
       ProviderProposalSchema.safeParse({ type: 'INSTITUTION', companyName: 'Clinique', phone: '0601020304' }).success,
+    ).toBe(false);
+    expect(
+      ProviderProposalSchema.safeParse({
+        type: 'INSTITUTION',
+        companyName: 'Clinique',
+        registrationNumber: 'RCCM CG/PNR/24 A 1234',
+        managerName: 'Awa Diallo',
+        phone: '0601020304',
+      }).success,
     ).toBe(true);
   });
 
@@ -73,6 +82,8 @@ describe('aides', () => {
     const inst = ProviderProposalSchema.parse({
       type: 'INSTITUTION',
       companyName: 'Clinique du Port',
+      registrationNumber: '12345678901234',
+      managerName: 'Awa Diallo',
       email: 'contact@clinique.sn',
       phone: '0601020304',
       category: 'HEALTH',

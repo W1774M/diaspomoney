@@ -60,6 +60,10 @@ export const ProviderProposalSchema = z
     firstName: optionalText(100),
     lastName: optionalText(100),
     companyName: optionalText(200),
+    /** SIRET ou numéro du registre de commerce, obligatoire pour un établissement. */
+    registrationNumber: optionalText(80),
+    /** Nom du gérant, obligatoire pour un établissement. */
+    managerName: optionalText(120),
     email: z
       .string()
       .trim()
@@ -87,6 +91,20 @@ export const ProviderProposalSchema = z
           code: z.ZodIssueCode.custom,
           path: ['companyName'],
           message: "Le nom de l'établissement est obligatoire",
+        });
+      }
+      if (!data.registrationNumber) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['registrationNumber'],
+          message: 'Le SIRET ou le registre de commerce est obligatoire',
+        });
+      }
+      if (!data.managerName) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['managerName'],
+          message: 'Le nom du gérant est obligatoire',
         });
       }
     } else if (!data.firstName && !data.lastName) {
