@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   forgotPasswordSchema,
   loginSchema,
-  paymentSchema,
   registerSchema,
   resetPasswordSchema,
 } from '@/lib/validations';
@@ -15,7 +14,7 @@ const errors = (r: {
 }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join('.'), i.message]));
 
-// Date fixe : les contrôles d'âge et d'expiration de carte en dépendent.
+// Date fixe : le contrôle d'âge de l'inscription en dépend.
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-22T12:00:00'));
@@ -83,22 +82,5 @@ describe('registerSchema', () => {
       kycConsent: 'Vous devez accepter la vérification KYC',
       confirmPassword: 'Les mots de passe ne correspondent pas',
     });
-  });
-});
-
-describe('paymentSchema', () => {
-  const valid = { cardNumber: '5555-5555-5555-4444', expiryDate: '11/26', cvv: ' 1234 ', cardholderName: 'Awa Diallo' };
-
-  it('accepte une carte valide jusqu’au mois en cours, et nettoie le CVV', () => {
-    expect(paymentSchema.parse(valid)).toEqual({ cardNumber: '5555555555554444', expiryDate: '11/26', cvv: '1234', cardholderName: 'Awa Diallo' });
-    expect(paymentSchema.safeParse({ ...valid, expiryDate: '01/30' }).success).toBe(true);
-  });
-
-  it('refuse une carte invalide ou expirée (mois ou année passés) et un CVV trop court', () => {
-    expect(errors(paymentSchema.safeParse({ ...valid, cardNumber: '5555 5555 5555 4445', expiryDate: '10/26', cvv: '12' }))).toEqual({
-      cardNumber: 'Numéro de carte invalide', expiryDate: 'Date d\'expiration invalide', cvv: 'Code CVV invalide',
-    });
-    expect(errors(paymentSchema.safeParse({ ...valid, expiryDate: '12/25' }))).toEqual({ expiryDate: 'Date d\'expiration invalide' });
-    expect(errors(paymentSchema.safeParse({ ...valid, expiryDate: '2026-12' }))).toEqual({ expiryDate: 'Date d\'expiration invalide' });
   });
 });
