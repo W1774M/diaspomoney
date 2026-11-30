@@ -241,6 +241,13 @@ const nextConfig = {
   // laisse éteintes : l'instrumentation Sentry est serveur, et ces maps font
   // déborder la mémoire au build.
   productionBrowserSourceMaps: false,
+
+  // Le proxy (proxy.ts) ne recopie que les 10 premiers Mo d'une requête.
+  // Une vidéo d'accueil va jusqu'à 80 Mo (HOME_VIDEO_MAX_BYTES) : sans cette
+  // marge, le fichier arrive coupé et l'envoi répond « aucune vidéo ».
+  experimental: {
+    proxyClientMaxBodySize: '85mb',
+  },
 };
 
 /**

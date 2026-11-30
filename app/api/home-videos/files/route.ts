@@ -19,13 +19,25 @@ export async function POST(request: NextRequest) {
   return handleApiRoute(request, async () => {
     const session = await requireApiRoles([ROLES.ADMIN, ROLES.SUPERADMIN]);
 
-    const formData = await request.formData().catch(() => null);
-    const file = formData?.get('video');
+    const incomplete = 'La vidéo n’est pas arrivée en entier (80 Mo maximum).';
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json({ error: incomplete }, { status: 400 });
+    }
+    const file = formData.get('video');
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Aucune vidéo fournie' }, { status: 400 });
     }
     if (file.size > HOME_VIDEO_MAX_BYTES) {
       return NextResponse.json({ error: 'Vidéo trop lourde (80 Mo maximum)' }, { status: 400 });
+    }
+    // Le proxy coupe le corps au-delà de sa limite sans erreur HTTP : Content-Length
+    // reste celui du fichier entier, le fichier lu est bien plus court.
+    const declared = Number(request.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > file.size + 65_536) {
+      return NextResponse.json({ error: incomplete }, { status: 400 });
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer());
