@@ -146,7 +146,7 @@ describe('mappers documents', () => {
       conversationId: 'c1',
       senderId: 'u1',
       text: 'Bonjour',
-      attachments: [{ url: '/a.pdf' }],
+      attachments: ['/a.pdf'],
       read: true,
       readAt: when,
       metadata: { k: 1 },
@@ -213,13 +213,14 @@ describe('mappers documents', () => {
     });
     expect(intent.status).toBe(PaymentStatus.PROCESSING);
     expect(intent.userId).toBe('u2');
-    expect(mapPaymentIntentToResponse({ id: 'pi_3', status: 'canceled', amount: 1, currency: 'eur' }).status).toBe(
+    const intentFields = { clientSecret: 'sec', metadata: {} as Record<string, string> };
+    expect(mapPaymentIntentToResponse({ id: 'pi_3', status: 'canceled', amount: 1, currency: 'eur', ...intentFields }).status).toBe(
       PaymentStatus.CANCELLED,
     );
-    expect(mapPaymentIntentToResponse({ id: 'pi_4', status: 'requires_payment_method', amount: 1, currency: 'eur' }).status).toBe(
+    expect(mapPaymentIntentToResponse({ id: 'pi_4', status: 'requires_payment_method', amount: 1, currency: 'eur', ...intentFields }).status).toBe(
       PaymentStatus.PENDING,
     );
-    expect(mapPaymentIntentToResponse({ id: 'pi_5', status: 'succeeded', amount: 1, currency: 'eur' }).status).toBe(
+    expect(mapPaymentIntentToResponse({ id: 'pi_5', status: 'succeeded', amount: 1, currency: 'eur', ...intentFields }).status).toBe(
       PaymentStatus.SUCCEEDED,
     );
   });
@@ -346,13 +347,12 @@ describe('mappers documents', () => {
     expect(empty.providers.favorites).toEqual([]);
     expect(empty.period.start).toMatch(/^\d{4}-/);
 
-    const providers = { favorites: [], mostUsed: [], bySpecialty: [] };
     const full = statisticsMapper.map({
       period: { start: '2026-01-01', end: when },
       budget: empty.budget,
       services: empty.services,
       savings: empty.savings,
-      providers,
+      providers: { favorites: [], mostUsed: [], bySpecialty: [] } as never,
     });
     expect(full.period.start).toBe('2026-01-01');
     expect(full.period.end).toBe('2026-03-01T12:00:00.000Z');
