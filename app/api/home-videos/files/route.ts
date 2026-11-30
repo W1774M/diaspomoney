@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     const session = await requireApiRoles([ROLES.ADMIN, ROLES.SUPERADMIN]);
 
     const incomplete = 'La vidéo n’est pas arrivée en entier (80 Mo maximum).';
-    let formData: FormData | null = null;
+    let formData: FormData;
     try {
       formData = await request.formData();
     } catch {
