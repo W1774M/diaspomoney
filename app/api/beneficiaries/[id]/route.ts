@@ -19,7 +19,7 @@ import { NextRequest } from 'next/server';
  */
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> | { id: string } },
 ) {
   return handleApiRoute(
     request,
@@ -31,7 +31,9 @@ export async function PUT(
         throw ApiErrors.UNAUTHORIZED;
       }
 
-      const beneficiaryId = params.id;
+      // Next.js passe params en Promise. Sans await, l'identifiant est vide
+      // et la mise à jour répond « Erreur de validation ».
+      const { id: beneficiaryId } = await Promise.resolve(params);
 
       if (!beneficiaryId) {
         throw ApiErrors.VALIDATION_ERROR('ID de bénéficiaire requis');
@@ -129,7 +131,7 @@ export async function PUT(
  */
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> | { id: string } },
 ) {
   return handleApiRoute(
     request,
@@ -141,7 +143,7 @@ export async function DELETE(
         throw ApiErrors.UNAUTHORIZED;
       }
 
-      const beneficiaryId = params.id;
+      const { id: beneficiaryId } = await Promise.resolve(params);
 
       if (!beneficiaryId) {
         throw ApiErrors.VALIDATION_ERROR('ID de bénéficiaire requis');

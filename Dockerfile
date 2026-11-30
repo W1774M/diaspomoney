@@ -1,7 +1,7 @@
 ###############################
 # STAGE 1: Builder
 ###############################
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Install system deps
 RUN apk add --no-cache python3 make g++ git libc6-compat
@@ -36,6 +36,7 @@ ARG NEXT_PUBLIC_HOME_DIALOG_CTA_HREF
 ARG NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC
 ARG NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF
 ARG NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT
+ARG GOOGLE_SITE_VERIFICATION
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXTAUTH_URL=${NEXTAUTH_URL}
@@ -54,13 +55,33 @@ ENV NEXT_PUBLIC_HOME_DIALOG_CTA_HREF=${NEXT_PUBLIC_HOME_DIALOG_CTA_HREF}
 ENV NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC=${NEXT_PUBLIC_HOME_DIALOG_IMAGE_SRC}
 ENV NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF=${NEXT_PUBLIC_HOME_DIALOG_IMAGE_HREF}
 ENV NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT=${NEXT_PUBLIC_HOME_DIALOG_IMAGE_ALT}
+ENV GOOGLE_SITE_VERIFICATION=${GOOGLE_SITE_VERIFICATION}
 
-RUN pnpm run build
+# Le .env du serveur est dans le contexte : Next le charge au build et y lit
+# SENTRY_AUTH_TOKEN. Un secret BuildKit du même nom l'emporte s'il est fourni.
+# Le jeton n'est pas écrit dans une couche. Une variable vide est retirée pour
+# ne pas masquer la valeur du .env. Absent ou rejeté : le build continue.
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
+ARG SENTRY_URL
+RUN --mount=type=secret,id=sentry_auth_token,required=false \
+    NODE_OPTIONS="--max-old-space-size=4096" \
+    SENTRY_SUPPRESS_GLOBAL_ERROR_HANDLER_FILE_WARNING=1 \
+    sh -c '\
+      [ -n "${SENTRY_ORG:-}" ] || unset SENTRY_ORG; \
+      [ -n "${SENTRY_PROJECT:-}" ] || unset SENTRY_PROJECT; \
+      [ -n "${SENTRY_URL:-}" ] || unset SENTRY_URL; \
+      if [ -s /run/secrets/sentry_auth_token ]; then \
+        SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; \
+        export SENTRY_AUTH_TOKEN; \
+      fi; \
+      pnpm run build && find .next -name "*.map" -delete \
+    '
 
 ###############################
 # STAGE 2: Runner
 ###############################
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 RUN apk add --no-cache libc6-compat
 
