@@ -28,6 +28,8 @@ type ProposalForm = {
   firstName: string;
   lastName: string;
   companyName: string;
+  registrationNumber: string;
+  managerName: string;
   email: string;
   phone: string;
   category: '' | 'HEALTH' | 'BTP' | 'EDUCATION';
@@ -40,6 +42,8 @@ const EMPTY_FORM: ProposalForm = {
   firstName: '',
   lastName: '',
   companyName: '',
+  registrationNumber: '',
+  managerName: '',
   email: '',
   phone: '',
   category: '',
@@ -130,6 +134,16 @@ function CSMPorfolioPageContent() {
           : 'Indiquez le nom du prestataire',
       );
       return;
+    }
+    if (form.type === 'INSTITUTION') {
+      if (!form.registrationNumber.trim()) {
+        notificationManager.addError('Indiquez le SIRET ou le registre de commerce');
+        return;
+      }
+      if (form.managerName.trim().length < 2) {
+        notificationManager.addError('Indiquez le nom du gérant');
+        return;
+      }
     }
     if (!form.email.trim() && !form.phone.trim()) {
       notificationManager.addError('Indiquez au moins un e-mail ou un téléphone');
@@ -258,6 +272,7 @@ function CSMPorfolioPageContent() {
                   onChange={(e) => setField('companyName', e.target.value)}
                   className={`${inputClass} mt-1`}
                   autoComplete='organization'
+                  required
                 />
               </label>
             ) : (
@@ -278,6 +293,32 @@ function CSMPorfolioPageContent() {
                     onChange={(e) => setField('lastName', e.target.value)}
                     className={`${inputClass} mt-1`}
                     autoComplete='off'
+                  />
+                </label>
+              </>
+            )}
+            {form.type === 'INSTITUTION' && (
+              <>
+                <label className='text-sm text-gray-700'>
+                  SIRET / registre de commerce *
+                  <input
+                    value={form.registrationNumber}
+                    onChange={(e) => setField('registrationNumber', e.target.value)}
+                    className={`${inputClass} mt-1`}
+                    autoComplete='off'
+                    required
+                    aria-required='true'
+                  />
+                </label>
+                <label className='text-sm text-gray-700'>
+                  Nom du gérant *
+                  <input
+                    value={form.managerName}
+                    onChange={(e) => setField('managerName', e.target.value)}
+                    className={`${inputClass} mt-1`}
+                    autoComplete='off'
+                    required
+                    aria-required='true'
                   />
                 </label>
               </>
@@ -335,7 +376,12 @@ function CSMPorfolioPageContent() {
               />
             </label>
           </div>
-          <p className='text-xs text-gray-500'>* Obligatoire, ainsi qu&apos;un e-mail ou un téléphone.</p>
+          <p className='text-xs text-gray-500'>
+            * Obligatoire, ainsi qu&apos;un e-mail ou un téléphone.
+            {form.type === 'INSTITUTION'
+              ? ' Pour un établissement : SIRET ou registre de commerce, et nom du gérant.'
+              : ''}
+          </p>
 
           <div className='flex flex-col sm:flex-row gap-2'>
             <button

@@ -60,7 +60,7 @@ export function ClinicsCarouselSection() {
               fontFamily: 'var(--font-plus-jakarta-sans), sans-serif',
             }}
           >
-            {countryInfo ? `Santé ${countryInfo.inCountry}` : 'Santé à Douala'}
+            {countryInfo ? `Santé ${countryInfo.inCountry}` : 'Santé'}
           </span>
         </div>
 
@@ -80,8 +80,9 @@ export function ClinicsCarouselSection() {
               fontFamily: 'var(--font-plus-jakarta-sans), sans-serif',
             }}
           >
-            Des établissements de santé disponibles à Douala pour accompagner vos proches, avec des
-            tarifs de consultation clairs.
+            {`Des établissements de santé${
+              countryInfo ? ` disponibles ${countryInfo.inCountry}` : ''
+            } pour accompagner vos proches, avec des tarifs de consultation clairs.`}
           </p>
 
           {countryInfo ? (

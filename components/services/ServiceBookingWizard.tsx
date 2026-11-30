@@ -308,12 +308,13 @@ export function ServiceBookingWizard({
         4: 'Confirmation',
       };
 
-      // Sauvegarder les données dans localStorage lors de la validation de l'étape
+      // Le brouillon reprend l'étape où l'on arrive, pas celle qui vient d'être validée.
+      const nextStep = Math.min(currentStep + 1, 4);
       const stateToSave = {
         ...state,
         additionalOptions: Array.isArray(state.additionalOptions) ? state.additionalOptions : [],
-        currentStep, // Inclure l'étape actuelle dans la sauvegarde
-        draftBookingId, // Inclure le draftBookingId
+        currentStep: nextStep,
+        draftBookingId,
       } as ServiceBookingState & { draftBookingId?: string | null };
       
       logger.debug(
@@ -330,8 +331,8 @@ export function ServiceBookingWizard({
       // Enregistrer la progression de l'étape actuelle avant de passer à la suivante
       await trackProgress(currentStep, stepNames[currentStep] || `Étape ${currentStep}`);
 
-      setCurrentStep((prev) => Math.min(prev + 1, 4));
-      setState((prev) => ({ ...prev, currentStep: currentStep + 1 }));
+      setCurrentStep(nextStep);
+      setState((prev) => ({ ...prev, currentStep: nextStep }));
     }
   };
 

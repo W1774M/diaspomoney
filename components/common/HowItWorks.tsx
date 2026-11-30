@@ -43,7 +43,7 @@ export default function HowItWorks({ className }: { className?: string }) {
   return (
     <section
       id="how-it-works"
-      className={`${className || "py-20 md:pt-12 md:pb-0 bg-white relative overflow-hidden"}`}
+      className={`${className || "py-16 md:py-20 bg-white relative overflow-hidden"}`}
     >
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         {/* Tag */}
@@ -98,17 +98,15 @@ export default function HowItWorks({ className }: { className?: string }) {
                 }}
               >
                 {/* Illustration : gauche (étape 1,3) / droite (étape 2) via flex-row vs flex-row-reverse */}
-                <div className="flex-shrink-0 w-full md:w-1/2">
-                  <div className="relative w-full h-56 md:h-64 lg:h-72 rounded-lg overflow-hidden border border-gray-200 bg-black/5">
-                    <Image
-                      src={step.image}
-                      alt=""
-                      width={step.width}
-                      height={step.height}
-                      className="w-full h-full object-contain rounded-lg"
-                      sizes="(min-width: 1024px) 288px, (min-width: 768px) 256px, 222px"
-                    />
-                  </div>
+                <div className="w-full shrink-0 md:w-1/2">
+                  <Image
+                    src={step.image}
+                    alt=""
+                    width={step.width}
+                    height={step.height}
+                    className="h-auto w-full rounded-2xl border border-orange-100"
+                    sizes="(min-width: 768px) 36rem, 100vw"
+                  />
                 </div>
 
                 {/* Contenu : droite (étape 1,3) / gauche (étape 2) */}

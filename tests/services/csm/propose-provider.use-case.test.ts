@@ -144,10 +144,20 @@ describe('proposeProviderForCsm', () => {
     const proposal = ProviderProposalSchema.parse({
       type: 'INSTITUTION',
       companyName: 'Clinique du Port',
+      registrationNumber: '12345678901234',
+      managerName: 'Awa Diallo',
       email: 'contact@clinique.sn',
     });
 
     await proposeProviderForCsm(proposal, ctx);
+
+    const created = h.insertOne.mock.calls[0]![0];
+    expect(created.providerInfo.institution).toMatchObject({
+      legalName: 'Clinique du Port',
+      registrationNumber: '12345678901234',
+      managerName: 'Awa Diallo',
+      registrationNumbers: { siret: '12345678901234' },
+    });
 
     expect(h.sendNotification).toHaveBeenCalledTimes(2);
     const call = h.sendNotification.mock.calls[0]![0];

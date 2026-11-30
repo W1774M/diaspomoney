@@ -8,7 +8,7 @@ import {
 } from "@stripe/react-stripe-js";
 import type { StripeElementsOptions } from "@stripe/stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "@/lib/logger";
 
 // Dans Next.js, les variables d'environnement côté client doivent avoir le préfixe NEXT_PUBLIC_
@@ -79,6 +79,12 @@ export function StripeCheckout(props: StripeCheckoutProps) {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // L'assistant passe une fonction neuve à chaque rendu. La rappeler ne doit pas
+  // annuler la création d'intention déjà en cours.
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  // Même chose pour l'objet metadata : on ne relance que si son contenu change.
+  const metadataKey = metadata === undefined ? "" : JSON.stringify(metadata);
 
   useEffect(() => {
     // Ne pas recréer le PaymentIntent si on a déjà un clientSecret
@@ -97,7 +103,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
         const timeoutError = "Le paiement prend trop de temps à s'initialiser. Veuillez réessayer.";
         logger.error({ timeout: true }, "Payment intent creation timeout");
         setError(timeoutError);
-        onError?.(timeoutError);
+        onErrorRef.current?.(timeoutError);
         setIsLoading(false);
       }
     }, 30000);
@@ -111,9 +117,9 @@ export function StripeCheckout(props: StripeCheckoutProps) {
           amountInMinorUnit, 
           currency, 
           hasEmail: !!customerEmail,
-          hasMetadata: !!metadata, 
+          hasMetadata: metadataKey !== "" && metadataKey !== "{}",
         }, "Creating payment intent");
-        
+
         const res = await fetch("/api/payments/create-intent", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -121,7 +127,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
             amount: amountInMinorUnit,
             currency,
             email: customerEmail,
-            metadata,
+            metadata: metadataKey ? (JSON.parse(metadataKey) as Record<string, string>) : undefined,
           }),
           signal: controller.signal,
         });
@@ -186,7 +192,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
         if (!cancelled) {
           setError(msg);
           setIsLoading(false);
-          onError?.(msg);
+          onErrorRef.current?.(msg);
         }
       } finally {
         clearTimeout(timeoutId);
@@ -198,9 +204,11 @@ export function StripeCheckout(props: StripeCheckoutProps) {
       controller.abort();
       clearTimeout(timeoutId);
     };
-    // `error` n'est volontairement pas une dépendance : un échec relançait l'effet, qui effaçait
+    // `error` n'est pas une dépendance : un échec relançait l'effet, qui effaçait
     // l'erreur et rappelait /api/payments/create-intent, en boucle.
-  }, [amountInMinorUnit, currency, customerEmail, metadata, onError, clientSecret]);
+    // `metadata` et `onError` non plus : l'assistant les recrée à chaque rendu, et
+    // chaque rendu annulait la requête encore en vol. On suit le contenu via metadataKey.
+  }, [amountInMinorUnit, currency, customerEmail, metadataKey, clientSecret]);
 
   // Tous les hooks doivent être appelés avant les returns conditionnels
   // Utiliser useMemo pour éviter de recréer les options à chaque render

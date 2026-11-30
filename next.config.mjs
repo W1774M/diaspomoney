@@ -1,11 +1,15 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
+const { withSentryConfig } = require('@sentry/nextjs/config');
 // Use webpack from Next.js's bundled version (webpack is not a direct dependency)
 const webpack = require('next/dist/compiled/webpack/webpack-lib');
 
 /**
  * CSP en « Report-Only » : elle signale les violations dans la console sans rien bloquer.
  * Une fois GTM et Stripe vérifiés, renommer l'en-tête en Content-Security-Policy.
+ * `upgrade-insecure-requests` n'agit que dans une politique appliquée : en Report-Only
+ * le navigateur l'ignore et le signale. HSTS force déjà HTTPS. On l'ajoutera au moment
+ * de passer la politique en application.
  */
 const CSP = [
   "default-src 'self'",
@@ -18,8 +22,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.google-analytics.com https://js.stripe.com https://static.cloudflareinsights.com",
   "connect-src 'self' https://api.diaspomoney.fr https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://api.stripe.com https://*.sentry.io https://*.ingest.sentry.io https://cloudflareinsights.com",
-  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.googletagmanager.com",
-  'upgrade-insecure-requests',
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.googletagmanager.com https://www.youtube-nocookie.com https://player.vimeo.com",
+  "media-src 'self' blob: https:",
 ].join('; ');
 
 const SECURITY_HEADERS = [
@@ -27,7 +31,7 @@ const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=(), payment=(self "https://js.stripe.com")' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' },
   { key: 'Content-Security-Policy-Report-Only', value: CSP },
 ];
 
@@ -234,6 +238,64 @@ const nextConfig = {
     }
     return config;
   },
+
+  // Le SDK activerait les maps navigateur dès qu'un jeton est présent. On les
+  // laisse éteintes : l'instrumentation Sentry est serveur, et ces maps font
+  // déborder la mémoire au build.
+  productionBrowserSourceMaps: false,
+
+  // Le proxy (proxy.ts) ne recopie que les 10 premiers Mo d'une requête.
+  // Une vidéo d'accueil va jusqu'à 80 Mo (HOME_VIDEO_MAX_BYTES) : sans cette
+  // marge, le fichier arrive coupé et l'envoi répond « aucune vidéo ».
+  experimental: {
+    proxyClientMaxBodySize: '85mb',
+  },
 };
 
-export default nextConfig;
+/**
+ * Source maps serveur envoyées à Sentry pendant le build Docker, pour des piles
+ * d'erreurs lisibles. Actif seulement avec SENTRY_AUTH_TOKEN, SENTRY_ORG et
+ * SENTRY_PROJECT : sinon (poste local, CI des tests), la configuration est inchangée.
+ * Aucune instrumentation automatique ajoutée. Un échec d'envoi (jeton expiré,
+ * Sentry injoignable) n'interrompt pas le build.
+ */
+const sentryUpload = Boolean(
+  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
+);
+
+function withServerSourceMaps(config) {
+  const wrapped = withSentryConfig(config, {
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    ...(process.env.SENTRY_URL ? { sentryUrl: process.env.SENTRY_URL } : {}),
+    silent: false,
+    telemetry: false,
+    errorHandler: (err) => {
+      console.warn(`[sentry] source maps non envoyées : ${err.message}`);
+    },
+    release: { create: false, inject: false },
+    sourcemaps: { deleteSourcemapsAfterUpload: true },
+    widenClientFileUpload: false,
+    buildTimeInstrumentation: false,
+    webpack: {
+      autoInstrumentServerFunctions: false,
+      autoInstrumentMiddleware: false,
+      autoInstrumentAppDirectory: false,
+      automaticVercelMonitors: false,
+    },
+    reactComponentAnnotation: { enabled: false },
+  });
+  const sentryWebpack = wrapped.webpack;
+  wrapped.webpack = (webpackConfig, context) => {
+    const out = typeof sentryWebpack === 'function'
+      ? sentryWebpack(webpackConfig, context)
+      : webpackConfig;
+    if (!context.isServer) out.devtool = false;
+    return out;
+  };
+  wrapped.productionBrowserSourceMaps = false;
+  return wrapped;
+}
+
+export default sentryUpload ? withServerSourceMaps(nextConfig) : nextConfig;
