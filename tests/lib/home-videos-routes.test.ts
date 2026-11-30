@@ -173,6 +173,21 @@ describe('/api/home-videos/files', () => {
     expect((await res.json()).url).toBe(`/api/home-videos/files/${ID}`);
   });
 
+  it('refuse une vidéo coupée avant la fin', async () => {
+    const form = new FormData();
+    form.append('video', new File([mp4()], 'film.mp4', { type: 'video/mp4' }));
+    const res = await upload(
+      new NextRequest('http://localhost/api/home-videos/files', {
+        method: 'POST',
+        body: form,
+        headers: { 'content-length': String(20 * 1024 * 1024) },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/pas arrivée en entier/);
+    expect(storeHomeVideoFile).not.toHaveBeenCalled();
+  });
+
   it('sert le fichier, une plage, puis un 416', async () => {
     openHomeVideoFile.mockResolvedValue({
       size: 10,
