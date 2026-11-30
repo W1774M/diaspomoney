@@ -11,18 +11,18 @@ const {
   mockAuth,
   findOne,
   updateOne,
+  insertOne,
+  deleteOne,
   existsSync,
-  mkdir,
-  writeFile,
   unlink,
   invalidateAppCache,
 } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   findOne: vi.fn(),
   updateOne: vi.fn(),
+  insertOne: vi.fn(),
+  deleteOne: vi.fn(),
   existsSync: vi.fn(),
-  mkdir: vi.fn(),
-  writeFile: vi.fn(),
   unlink: vi.fn(),
   invalidateAppCache: vi.fn(),
 }));
@@ -32,12 +32,12 @@ vi.mock('@/lib/cache/redis', () => ({ invalidateAppCache }));
 vi.mock('@/lib/mongodb', () => ({
   getMongoClient: async () => ({
     db: () => ({
-      collection: () => ({ findOne, updateOne }),
+      collection: () => ({ findOne, updateOne, insertOne, deleteOne }),
     }),
   }),
 }));
 vi.mock('fs', () => ({ existsSync }));
-vi.mock('fs/promises', () => ({ mkdir, writeFile, unlink }));
+vi.mock('fs/promises', () => ({ unlink }));
 
 import { POST, DELETE } from '@/app/api/users/me/avatar/route';
 
@@ -57,9 +57,9 @@ describe('/api/users/me/avatar', () => {
       user: { id: USER, email: 'ada@test.fr' },
     });
     existsSync.mockReturnValue(true);
-    mkdir.mockResolvedValue(undefined);
-    writeFile.mockResolvedValue(undefined);
     unlink.mockResolvedValue(undefined);
+    insertOne.mockResolvedValue({ insertedId: { toString: () => '507f1f77bcf86cd799439012' } });
+    deleteOne.mockResolvedValue({ deletedCount: 1 });
     findOne.mockResolvedValue({
       _id: new ObjectId(USER),
       avatar: null,
@@ -104,8 +104,7 @@ describe('/api/users/me/avatar', () => {
       expect((await postForm(form)).status).toBe(400);
     });
 
-    it('upload une image, met à jour Mongo et invalide le cache', async () => {
-      existsSync.mockReturnValue(false);
+    it('enregistre l’image en base et met à jour le profil', async () => {
       const form = new FormData();
       form.append(
         'avatar',
@@ -117,9 +116,8 @@ describe('/api/users/me/avatar', () => {
 
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
-      expect(body.avatar).toMatch(/^\/uploads\/avatars\/507f1f77bcf86cd799439011-\d+\.png$/);
-      expect(mkdir).toHaveBeenCalled();
-      expect(writeFile).toHaveBeenCalled();
+      expect(body.avatar).toBe('/api/users/avatars/507f1f77bcf86cd799439012');
+      expect(insertOne).toHaveBeenCalled();
       expect(updateOne).toHaveBeenCalledWith(
         { _id: expect.any(ObjectId) },
         {
@@ -132,10 +130,10 @@ describe('/api/users/me/avatar', () => {
       expect(invalidateAppCache).toHaveBeenCalledWith('UserRepository');
     });
 
-    it('supprime l’ancien avatar local s’il existe', async () => {
+    it('supprime l’ancien fichier local s’il existe', async () => {
       findOne.mockResolvedValue({
         _id: new ObjectId(USER),
-        avatar: '/uploads/avatars/old.png',
+        avatar: '/uploads/avatars/507f1f77bcf86cd799439011-1700000000000.png',
       });
       existsSync.mockReturnValue(true);
 
@@ -160,7 +158,7 @@ describe('/api/users/me/avatar', () => {
     it('supprime l’avatar fichier + Mongo et invalide le cache', async () => {
       findOne.mockResolvedValue({
         _id: new ObjectId(USER),
-        avatar: '/uploads/avatars/old.png',
+        avatar: '/uploads/avatars/507f1f77bcf86cd799439011-1700000000000.png',
       });
       existsSync.mockReturnValue(true);
 

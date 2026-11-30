@@ -7,6 +7,9 @@ const webpack = require('next/dist/compiled/webpack/webpack-lib');
 /**
  * CSP en « Report-Only » : elle signale les violations dans la console sans rien bloquer.
  * Une fois GTM et Stripe vérifiés, renommer l'en-tête en Content-Security-Policy.
+ * `upgrade-insecure-requests` n'agit que dans une politique appliquée : en Report-Only
+ * le navigateur l'ignore et le signale. HSTS force déjà HTTPS. On l'ajoutera au moment
+ * de passer la politique en application.
  */
 const CSP = [
   "default-src 'self'",
@@ -21,7 +24,6 @@ const CSP = [
   "connect-src 'self' https://api.diaspomoney.fr https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://api.stripe.com https://*.sentry.io https://*.ingest.sentry.io https://cloudflareinsights.com",
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.googletagmanager.com https://www.youtube-nocookie.com https://player.vimeo.com",
   "media-src 'self' blob: https:",
-  'upgrade-insecure-requests',
 ].join('; ');
 
 const SECURITY_HEADERS = [
@@ -29,7 +31,7 @@ const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=(), payment=(self "https://js.stripe.com")' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' },
   { key: 'Content-Security-Policy-Report-Only', value: CSP },
 ];
 
