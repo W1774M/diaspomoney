@@ -44,7 +44,8 @@ const SCHOOL: School = {
   ],
 };
 
-const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const field = (label: RegExp) =>
+  screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const submitButton = () => screen.getByRole('button', { name: /Demander des renseignements|Envoi en cours/ });
 
@@ -70,7 +71,7 @@ function fillAll() {
   change(field(/Budget disponible/), '750000');
   change(screen.getByLabelText('Téléphone'), '+221770000001');
   change(field(/Relation avec l'étudiant/), 'PARENT');
-  change(field(/Questions spécifiques/), 'Quels sont les frais d\'inscription ?');
+  change(field(/Questions spécifiques/), "Quels sont les frais d'inscription ?");
 }
 
 describe('EducationInquiryForm', () => {
@@ -88,10 +89,18 @@ describe('EducationInquiryForm', () => {
   it('affiche le formulaire avec les valeurs par défaut et sans fiche école', () => {
     render(<EducationInquiryForm />);
     expect(screen.getByRole('heading', { name: /Demande de Renseignements Éducation/ })).toBeInTheDocument();
+    expect(field(/Type de demande/).tagName).toBe('SELECT');
     expect(field(/Type de demande/).value).toBe('SELF');
+    expect(field(/Genre/).tagName).toBe('SELECT');
     expect(field(/Genre/).value).toBe('MALE');
+    expect(field(/Nationalité/).tagName).toBe('INPUT');
+    expect(field(/Niveau actuel/).tagName).toBe('SELECT');
+    expect(field(/Programme souhaité/).tagName).toBe('SELECT');
+    expect(field(/Année académique/).tagName).toBe('SELECT');
+    expect(field(/Formation précédente/).tagName).toBe('TEXTAREA');
     expect(field(/Langue d'enseignement/).value).toBe('fr');
     expect(field(/Type de formation/).value).toBe('FULL_TIME');
+    expect(field(/Relation avec l'étudiant/).tagName).toBe('SELECT');
     expect(field(/Budget disponible/).value).toBe('');
     expect(screen.queryByText('École sélectionnée')).not.toBeInTheDocument();
     expect(screen.getByText('Conseil personnalisé')).toBeInTheDocument();
@@ -211,7 +220,7 @@ describe('EducationInquiryForm', () => {
 
   it('affiche la fiche de l\'école avec site web et programmes supplémentaires', () => {
     render(<EducationInquiryForm school={SCHOOL} />);
-    expect(screen.getByText('École sélectionnée')).toBeInTheDocument();
+    const schoolCard = screen.getByText('École sélectionnée').closest('div')?.parentElement as HTMLElement;
     expect(screen.getByText('Institut Supérieur de Dakar')).toBeInTheDocument();
     expect(screen.getByText('UNIVERSITY').tagName).toBe('SPAN');
     expect(screen.getByText('+221 33 800 00 00')).toBeInTheDocument();
@@ -219,10 +228,14 @@ describe('EducationInquiryForm', () => {
     expect(screen.getByRole('link', { name: 'Site web' })).toHaveAttribute('href', 'https://isd.example.sn');
     expect(screen.getByText('4.2')).toBeInTheDocument();
     expect(screen.getByText('(57 avis)')).toBeInTheDocument();
-    expect(screen.getByText(/Licence en Informatique/)).toBeInTheDocument();
-    expect(screen.getByText(/Formation Technique/)).toBeInTheDocument();
-    expect(screen.queryByText(/Licence en Droit/)).not.toBeInTheDocument();
+    expect(schoolCard).toHaveTextContent('Licence en Informatique');
+    expect(schoolCard).toHaveTextContent('Formation Technique');
+    expect(schoolCard).not.toHaveTextContent('Licence en Droit');
     expect(screen.getByText('+2 autres programmes')).toBeInTheDocument();
+    expect(field(/Programme souhaité/)).toHaveDisplayValue('Choisir…');
+    expect(Array.from((field(/Programme souhaité/) as HTMLSelectElement).options).map(o => o.value)).toEqual(
+      expect.arrayContaining(['Licence en Informatique', 'Master Finance']),
+    );
   });
 
   it('masque le site web et le compteur de programmes quand ils sont absents', () => {
@@ -232,6 +245,7 @@ describe('EducationInquiryForm', () => {
     );
     expect(screen.queryByRole('link', { name: 'Site web' })).not.toBeInTheDocument();
     expect(screen.queryByText(/autres programmes/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Master en Gestion/)).toBeInTheDocument();
+    const schoolCard = screen.getByText('École sélectionnée').closest('div')?.parentElement as HTMLElement;
+    expect(schoolCard).toHaveTextContent('Master en Gestion');
   });
 });
