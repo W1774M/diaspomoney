@@ -254,27 +254,18 @@ export default function CreateUserModal({
         let userLastName: string;
 
         if (isInstitutionProvider) {
-          // Pour les entreprises, utiliser le nom de l'entreprise
           userName = formData.institutionName;
           userFirstName = formData.institutionName;
           userLastName = '';
         } else if (isCustomerAndProvider) {
-          // Pour customer ET provider, utiliser les données du provider si disponibles
-          if (formData.providerType === ProviderType.INDIVIDUAL) {
-            // Utiliser les données individuelles du provider
-            userName = formData.individualFirstName && formData.individualLastName
-              ? `${formData.individualFirstName} ${formData.individualLastName}`
-              : formData.firstName && formData.lastName
-              ? `${formData.firstName} ${formData.lastName}`
-              : formData.email; // Fallback sur l'email
-            userFirstName = formData.individualFirstName || formData.firstName || '';
-            userLastName = formData.individualLastName || formData.lastName || '';
-          } else {
-            // Provider institution mais pas customer seul
-            userName = formData.institutionName || formData.firstName || formData.email;
-            userFirstName = formData.institutionName || formData.firstName || '';
-            userLastName = formData.lastName || '';
-          }
+          // Entreprise déjà traitée ci-dessus : ici le prestataire est individuel.
+          userName = formData.individualFirstName && formData.individualLastName
+            ? `${formData.individualFirstName} ${formData.individualLastName}`
+            : formData.firstName && formData.lastName
+            ? `${formData.firstName} ${formData.lastName}`
+            : formData.email;
+          userFirstName = formData.individualFirstName || formData.firstName || '';
+          userLastName = formData.individualLastName || formData.lastName || '';
         } else if (isProvider) {
           userName = `${formData.individualFirstName} ${formData.individualLastName}`;
           userFirstName = formData.individualFirstName;

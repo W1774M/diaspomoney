@@ -196,10 +196,7 @@ export function VideosPanel() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (form.source === 'file' && form.videoUrl && !form.videoUrl.startsWith(HOME_VIDEO_FILE_PATH)) {
-      notify.addError('Téléversez le fichier, ou passez sur un lien hébergé');
-      return;
-    }
+    // toForm / switchSource empêchent déjà un lien externe en mode fichier.
     if (form.source === 'url' && form.videoUrl.startsWith(HOME_VIDEO_FILE_PATH)) {
       notify.addError('Indiquez une adresse https, ou passez sur un fichier');
       return;
