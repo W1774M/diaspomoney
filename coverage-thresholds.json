@@ -1,7 +1,7 @@
 {
   "_comment": "Cliquet de couverture globale : ne jamais baisser ces valeurs. Les relever à chaque lot de tests (objectif 90 puis 95).",
-  "lines": 65,
-  "statements": 64,
-  "functions": 60,
-  "branches": 55
+  "lines": 66,
+  "statements": 65,
+  "functions": 61,
+  "branches": 56
 }
