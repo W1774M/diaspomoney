@@ -336,13 +336,12 @@ describe('AssignProviderModal', () => {
   it('prestataire déjà attribué par email : retrait possible', async () => {
     const onAssigned = vi.fn();
     const onClose = vi.fn();
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true, data: [] }));
     render(
       <AssignProviderModal isOpen onClose={onClose} bookingId="b1" currentAssignedProviderEmail="doc@ex.com" onAssigned={onAssigned} />,
     );
     expect(screen.getByLabelText('Prestataire non enregistré (email)')).toBeChecked();
     expect(screen.getByLabelText('Email du prestataire')).toHaveValue('doc@ex.com');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).not.toHaveBeenCalled();
 
     fetchMock.mockResolvedValueOnce(jsonResponse(500, { success: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Retirer le prestataire' }));
@@ -354,6 +353,27 @@ describe('AssignProviderModal', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/api/bookings/b1/assign-provider', expect.objectContaining({ method: 'DELETE' }));
     expect(onAssigned).toHaveBeenCalled();
     expect(messages()).toContain('success:Prestataire retiré avec succès');
+  });
+
+  it('à chaque ouverture, repart du prestataire actuel sans charger la liste inutilement', async () => {
+    const props = { onClose: vi.fn(), bookingId: 'b1' };
+    const { rerender } = render(<AssignProviderModal {...props} isOpen={false} currentAssignedProviderEmail="doc@ex.com" />);
+    rerender(<AssignProviderModal {...props} isOpen currentAssignedProviderEmail="doc@ex.com" />);
+    expect(screen.getByLabelText('Prestataire non enregistré (email)')).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Nom (optionnel)'), { target: { value: 'Brouillon' } });
+
+    rerender(<AssignProviderModal {...props} isOpen={false} currentAssignedProviderEmail="doc@ex.com" />);
+    rerender(<AssignProviderModal {...props} isOpen currentAssignedProviderEmail="doc@ex.com" />);
+    expect(screen.getByLabelText('Nom (optionnel)')).toHaveValue('');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true, data: PROVIDERS }));
+    rerender(<AssignProviderModal {...props} isOpen={false} currentProviderId="p2" />);
+    rerender(<AssignProviderModal {...props} isOpen currentProviderId="p2" />);
+    expect(screen.getByLabelText('Prestataire enregistré')).toBeChecked();
+    await screen.findByRole('option', { name: 'Docteur Ebah — ebah@ex.com' });
+    expect(screen.getByLabelText('Prestataire')).toHaveValue('p2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('erreur non standard au retrait, fermeture par le fond et les boutons', async () => {
