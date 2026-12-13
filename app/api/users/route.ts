@@ -19,6 +19,7 @@ import { LANGUAGES, TIMEZONES, USER_STATUSES, ROLES } from '@/lib/constants';
 import { NextRequest } from 'next/server';
 import { requireApiRoles } from '@/lib/api/auth';
 import { getPublicBaseUrl } from '@/lib/api/public-url';
+import { normalizeProfessionalAddress } from '@/lib/users/provider-info';
 
 type CreateUserInput = z.infer<typeof CreateUserSchema>;
 
@@ -270,7 +271,7 @@ export async function POST(request: NextRequest) {
           category: extendedData.providerInfo.category,
           specialties: extendedData.providerInfo.specialties || [],
           recommended: extendedData.providerInfo.recommended || false,
-          professionalAddress: extendedData.providerInfo.professionalAddress,
+          professionalAddress: normalizeProfessionalAddress(extendedData.providerInfo.professionalAddress),
         };
 
         if (extendedData.providerInfo.type === 'INDIVIDUAL' && extendedData.providerInfo.individual) {

@@ -53,6 +53,7 @@ export interface CreateUserFormData {
     };
     professionalAddress: {
       street: string;
+      district?: string;
       city: string;
       country: string;
       postalCode: string;

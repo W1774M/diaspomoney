@@ -22,6 +22,11 @@ import { useNotificationManager } from '@/components/ui/Notification';
 import { logger } from '@/lib/logger';
 import { USER_ROLES, ProviderType, ProviderCategory } from '@/lib/types';
 import { USER_STATUSES as CONST_USER_STATUSES, ROLES } from '@/lib/constants';
+import {
+  EMPTY_PROVIDER_ADDRESS,
+  ProviderAddressFields,
+  providerAddressError,
+} from './ProviderAddressFields';
 
 interface CreateUserModalProps {
   isOpen: boolean;
@@ -61,8 +66,7 @@ export default function CreateUserModal({
     institutionTva: '',
     institutionSiret: '',
     institutionSiren: '',
-    // Adresse professionnelle (commune) - un seul champ pour l'instant
-    professionalAddress: '',
+    professionalAddress: EMPTY_PROVIDER_ADDRESS,
     // Provider autres
     recommended: false,
     specialties: [] as string[],
@@ -120,7 +124,7 @@ export default function CreateUserModal({
         institutionTva: '',
         institutionSiret: '',
         institutionSiren: '',
-        professionalAddress: '',
+        professionalAddress: EMPTY_PROVIDER_ADDRESS,
         recommended: false,
         specialties: [],
         specialtyInput: '',
@@ -224,11 +228,9 @@ export default function CreateUserModal({
           }
         }
 
-        if (!formData.professionalAddress || formData.professionalAddress.trim() === '') {
-          addError(
-            'L\'adresse professionnelle est obligatoire pour un prestataire',
-            6000,
-          );
+        const addressError = providerAddressError(formData.professionalAddress);
+        if (addressError) {
+          addError(addressError, 6000);
           return;
         }
       }
@@ -318,12 +320,7 @@ export default function CreateUserModal({
                 siren: formData.institutionSiren,
               },
             }),
-            professionalAddress: {
-              street: formData.professionalAddress,
-              city: '', // Sera rempli plus tard avec Google API
-              country: '', // Sera rempli plus tard avec Google API
-              postalCode: '', // Sera rempli plus tard avec Google API
-            },
+            professionalAddress: formData.professionalAddress,
           };
         }
 
@@ -779,22 +776,11 @@ export default function CreateUserModal({
                 {/* Adresse professionnelle */}
                 <div className="space-y-4">
                   <h3 className="text-md font-semibold text-gray-800">Adresse professionnelle *</h3>
-                  <div>
-                    <label htmlFor='create-user-modal-professional-address' className="block text-sm font-medium text-gray-700 mb-2">
-                      Adresse complète *
-                    </label>
-                    <input id='create-user-modal-professional-address'
-                      type="text"
-                      value={formData.professionalAddress}
-                      onChange={e => handleInputChange('professionalAddress', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600 focus:border-transparent"
-                      placeholder="123 Rue de la Paix, 75001 Paris, France"
-                      required={isProvider}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">
-                      Saisissez l&apos;adresse complète. Le découpage administratif sera ajouté ultérieurement.
-                    </p>
-                  </div>
+                  <ProviderAddressFields
+                    idPrefix="create-user-modal-address"
+                    value={formData.professionalAddress}
+                    onChange={professionalAddress => setFormData(prev => ({ ...prev, professionalAddress }))}
+                  />
                 </div>
 
                 {/* Catégorie */}

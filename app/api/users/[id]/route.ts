@@ -15,6 +15,8 @@ import { ObjectId } from 'mongodb';
 import { validateBody } from '@/lib/api/error-handler';
 import { childLogger } from '@/lib/logger';
 import { ROLES } from '@/lib/constants';
+import { getCollection } from '@/lib/mongodb';
+import { mergeProviderInfo } from '@/lib/users/provider-info';
 import { UpdateUserSchema } from '@/lib/validations/user.schema';
 import { userService } from '@/services/user/user.service';
 import { NextRequest, NextResponse } from 'next/server';
@@ -193,7 +195,15 @@ export async function PUT(
     if (data.clientNotes !== undefined)
       updateData.clientNotes = data.clientNotes;
     if (data.preferences) updateData.preferences = data.preferences;
-    if (data.providerInfo) updateData.providerInfo = data.providerInfo;
+    if (data.providerInfo) {
+      // Le service fait un $set de providerInfo entier : on repart de l'existant.
+      const users = await getCollection('users');
+      const current = await users.findOne(
+        { _id: new ObjectId(userId) },
+        { projection: { providerInfo: 1 } },
+      );
+      updateData.providerInfo = mergeProviderInfo(current?.['providerInfo'], data.providerInfo);
+    }
 
     // Utiliser le service avec décorateurs (@Log, @InvalidateCache)
     const updatedUser = await userService.updateUserProfile(userId, updateData);
