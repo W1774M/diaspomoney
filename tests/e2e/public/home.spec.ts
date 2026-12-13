@@ -7,6 +7,10 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import seed from '../../../data/health-clinics.json';
+import { toClinicOption } from '../../../lib/clinics';
+import { buildClinicProviderDocument } from '../../../scripts/seed-health-clinics.mjs';
+
 /** Choix de cookies déjà fait : le bandeau ne recouvre pas la page (hors tests du bandeau). */
 async function withConsentDecided(page: Page) {
   await page.addInitScript(() => {
@@ -14,8 +18,30 @@ async function withConsentDecided(page: Page) {
   });
 }
 
+/** La base e2e est vide : les cliniques importées par le script sont servies par une réponse simulée. */
+async function withSeededClinics(page: Page) {
+  const clinics = seed.map((clinic, index) =>
+    toClinicOption({ _id: `e2e-${index + 1}`, ...buildClinicProviderDocument(clinic) }),
+  );
+  await page.route('**/api/clinics**', (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.match(/^\/api\/clinics\/(.+)$/)?.[1];
+    if (id) {
+      const clinic = clinics.find((c) => c.id === decodeURIComponent(id));
+      return clinic ? route.fulfill({ json: { success: true, clinic } }) : route.fulfill({ status: 404, json: {} });
+    }
+    const country = url.searchParams.get('country');
+    return route.fulfill({
+      json: { success: true, clinics: country ? clinics.filter((c) => c.country === country) : clinics },
+    });
+  });
+}
+
 test.describe('Accueil', () => {
-  test.beforeEach(({ page }) => withConsentDecided(page));
+  test.beforeEach(async ({ page }) => {
+    await withConsentDecided(page);
+    await withSeededClinics(page);
+  });
 
   test('affiche le titre, la navigation et le pied de page', async ({ page }) => {
     await page.goto('/');
@@ -51,7 +77,10 @@ test.describe('Accueil', () => {
 // (préférence système respectée par le site), où les cartes sont immobiles et défilables.
 test.describe('Cliniques partenaires (mouvement réduit)', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
-  test.beforeEach(({ page }) => withConsentDecided(page));
+  test.beforeEach(async ({ page }) => {
+    await withConsentDecided(page);
+    await withSeededClinics(page);
+  });
 
   test('une carte de clinique ouvre son détail dans une modale fermable au clavier', async ({ page }) => {
     await page.goto('/');
@@ -75,6 +104,8 @@ test.describe('Cliniques partenaires (mouvement réduit)', () => {
     await page.getByRole('link', { name: 'Choisir cette clinique' }).click();
 
     await expect(page).toHaveURL(/\/services\/health\?clinic=clinique-saint-petersbourg/);
+    await expect(page.getByText('Clinique sélectionnée')).toBeVisible();
+    await expect(page.getByText('Bonaberi - Douala')).toBeVisible();
   });
 });
 

@@ -24,7 +24,7 @@ import {
 import type { ServiceType } from '@/lib/types/constants.types';
 import { logger } from '@/lib/logger';
 import { ServiceDescription } from '@/components/common/ServiceDescription';
-import { getHealthClinicById } from '@/lib/clinics';
+import { useHealthClinic } from '@/hooks/clinics/useHealthClinics';
 
 type PublicPack = {
   _id?: string;
@@ -77,7 +77,7 @@ export default function ServiceDetailPage() {
   
   // L'ID correspond au type de service (health, education, btp)
   const serviceType = mapIdToServiceType(serviceId || '');
-  const selectedClinic = getHealthClinicById(searchParams.get('clinic'));
+  const selectedClinic = useHealthClinic(searchParams.get('clinic'));
   const [showBookingWizard, setShowBookingWizard] = useState(false);
   const [packs, setPacks] = useState<PublicPack[]>([]);
   const [packsLoading, setPacksLoading] = useState(false);

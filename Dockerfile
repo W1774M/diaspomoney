@@ -99,6 +99,8 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 # Copy data directory if it exists
 COPY --from=builder /app/data ./data
+# Import des cliniques partenaires (voir scripts/README.md)
+COPY --from=builder /app/scripts/seed-health-clinics.mjs ./scripts/seed-health-clinics.mjs
 
 ENV NODE_ENV=production \
     PORT=3000 \

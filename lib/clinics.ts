@@ -1,5 +1,13 @@
+/**
+ * Cliniques partenaires : prestataires santé de type institution, actifs.
+ * Les données viennent de la base (voir lib/clinics.server.ts et GET /api/clinics).
+ */
+
 export interface ClinicOption {
+  /** Slug de la clinique, ou identifiant du prestataire à défaut. */
   id: string;
+  /** Identifiant du compte prestataire. */
+  providerId: string;
   name: string;
   image: string;
   location: string;
@@ -10,93 +18,44 @@ export interface ClinicOption {
   specialistPrice?: string;
 }
 
-export const HEALTH_CLINICS: ClinicOption[] = [
-  {
-    id: 'clinique-saint-petersbourg',
-    name: 'CLINIQUE SAINT PETERSBOURG',
-    image: '/img/partners/image-saint-petersboug.png',
-    location: 'Bonaberi - Douala',
-    country: 'CM',
-    specialties: [
-      'Médecine Générale',
-      'Pédiatrie',
-      'Gynécologie',
-      'Kinésiste',
-      'Laboratoire Biomédical',
-    ],
-    generalistPrice: '19€',
-    specialistPrice: '29€',
-  },
-  {
-    id: 'clinique-house-health',
-    name: 'CLINIQUE House Health',
-    image: '/img/partners/imimaege-house-health.png',
-    location: 'Longpome - Douala',
-    country: 'CM',
-    specialties: [
-      'Médecine Générale',
-      'Cardiologie',
-      'Gynécologie',
-      'Neurologie',
-      'Neurochirurgie',
-      'Pédiatrie',
-    ],
-    generalistPrice: '19€',
-    specialistPrice: '29€',
-  },
-  {
-    id: 'clinique-medico-pediatrique-ma-vie',
-    name: 'Clinique Médico Pédiatrique Ma Vie',
-    image: '/img/partners/image-ma-vie.png',
-    location: 'Yassa - Douala',
-    country: 'CM',
-    specialties: [
-      'Médecine Générale',
-      'Pédiatrie',
-      'Gynécologie',
-      'ORL',
-      'Laboratoire',
-      'Chirurgie générale',
-      'Accouchement',
-    ],
-    generalistPrice: '19€',
-    specialistPrice: '29€',
-  },
-  {
-    id: 'clinique-dentaire-yosam',
-    name: 'Clinique Dentaire Yosam',
-    image: '/img/partners/image-yosam.png',
-    location: 'New-belle - Douala',
-    country: 'CM',
-    specialties: ['Chirurgie dentaire', 'Ortho dentiste'],
-    specialistPrice: '29€',
-  },
-  {
-    id: 'clinique-de-bonapriso',
-    name: 'Clinique de Bonapriso',
-    image: '/img/partners/image-bonapriso.png',
-    location: 'Bonapriso - Douala',
-    country: 'CM',
-    specialties: ['Médecine Générale', 'Chirurgie générale', 'Endocrino', 'Gynécologie'],
-    generalistPrice: '19€',
-    specialistPrice: '29€',
-  },
-  {
-    id: 'clinique-de-deido',
-    name: 'Clinique de Deido',
-    image: '/img/partners/image-deido.png',
-    location: 'Bonantone - Douala',
-    country: 'CM',
-    specialties: ['Médecine Générale', 'Chirurgie générale'],
-    generalistPrice: '19€',
-    specialistPrice: '29€',
-  },
-];
+/** Champs d'un document prestataire utiles à l'affichage d'une clinique. */
+export interface ClinicProviderDocument {
+  _id: unknown;
+  name?: string;
+  avatar?: string;
+  images?: string[];
+  providerInfo?: {
+    slug?: string;
+    specialties?: string[];
+    institution?: { legalName?: string };
+    professionalAddress?: { district?: string; city?: string; country?: string };
+    consultationPrices?: { generalist?: number; specialist?: number; currency?: string };
+  };
+}
 
-export function getHealthClinicById(clinicId: string | null | undefined): ClinicOption | null {
-  if (!clinicId) {
-    return null;
-  }
+export function formatConsultationPrice(amount: number | undefined, currency = 'EUR'): string | undefined {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return undefined;
+  const code = currency.toUpperCase();
+  return code === 'EUR' ? `${amount}€` : `${amount} ${code}`;
+}
 
-  return HEALTH_CLINICS.find((clinic) => clinic.id === clinicId) ?? null;
+export function toClinicOption(doc: ClinicProviderDocument): ClinicOption {
+  const info = doc.providerInfo ?? {};
+  const address = info.professionalAddress ?? {};
+  const prices = info.consultationPrices ?? {};
+  const providerId = String(doc._id);
+  const generalistPrice = formatConsultationPrice(prices.generalist, prices.currency);
+  const specialistPrice = formatConsultationPrice(prices.specialist, prices.currency);
+
+  return {
+    id: info.slug || providerId,
+    providerId,
+    name: doc.name || info.institution?.legalName || 'Clinique partenaire',
+    image: doc.avatar || doc.images?.[0] || '',
+    location: [address.district, address.city].filter(Boolean).join(' - '),
+    country: (address.country ?? '').toUpperCase(),
+    specialties: info.specialties ?? [],
+    ...(generalistPrice ? { generalistPrice } : {}),
+    ...(specialistPrice ? { specialistPrice } : {}),
+  };
 }

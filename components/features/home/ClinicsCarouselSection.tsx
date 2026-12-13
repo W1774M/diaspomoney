@@ -1,13 +1,25 @@
 'use client';
 
 import Image from 'next/image';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { MapPin, Stethoscope, X } from 'lucide-react';
-import { HEALTH_CLINICS, type ClinicOption } from '@/lib/clinics';
+import { useHealthClinics } from '@/hooks/clinics/useHealthClinics';
+import type { ClinicOption } from '@/lib/clinics';
 import { inCountryLabel } from '@/lib/presence-countries';
 import { Marquee } from '@/components/ui/Marquee';
 import { NativeModal } from '@/components/ui/NativeModal';
 import { CLINICS_SECTION_ID, useHomeCountryFilter } from './HomeCountryFilter';
+
+function ClinicImage({ src, sizes }: { src: string; sizes: string }) {
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center text-brand-300">
+        <Stethoscope className="h-16 w-16" aria-hidden />
+      </div>
+    );
+  }
+  return <Image src={src} alt="" fill sizes={sizes} className="object-cover" />;
+}
 
 function ClinicPrices({ clinic }: { clinic: ClinicOption }) {
   return (
@@ -37,10 +49,7 @@ export function ClinicsCarouselSection() {
   const { countries, country, setCountry } = useHomeCountryFilter();
   const selectedCountry = country ? countries.find((c) => c.iso === country) : undefined;
   const countryInfo = selectedCountry ? { inCountry: inCountryLabel(selectedCountry) } : undefined;
-  const clinics = useMemo(
-    () => (country ? HEALTH_CLINICS.filter((clinic) => clinic.country === country) : HEALTH_CLINICS),
-    [country],
-  );
+  const { clinics, loading } = useHealthClinics(country);
 
   const rememberClinic = (clinic: ClinicOption) => {
     window.localStorage.setItem('diaspomoney.selectedClinic', JSON.stringify(clinic));
@@ -85,7 +94,7 @@ export function ClinicsCarouselSection() {
             } pour accompagner vos proches, avec des tarifs de consultation clairs.`}
           </p>
 
-          {countryInfo ? (
+          {countryInfo && !loading ? (
             <p
               className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 text-sm text-gray-700"
               role="status"
@@ -106,7 +115,11 @@ export function ClinicsCarouselSection() {
           ) : null}
         </div>
 
-        {clinics.length === 0 ? (
+        {loading && clinics.length === 0 ? (
+          <p className="text-center text-gray-500" aria-live="polite">
+            Chargement des cliniques partenaires…
+          </p>
+        ) : clinics.length === 0 ? (
           <div className="mx-auto max-w-md rounded-2xl border border-orange-100 bg-white p-8 text-center shadow-sm">
             <h3 className="mb-2 text-lg font-semibold text-gray-900">
               Aucune clinique disponible {countryInfo?.inCountry ?? ''} pour le moment
@@ -125,17 +138,11 @@ export function ClinicsCarouselSection() {
         >
             {clinics.map((clinic) => (
               <article
-                key={clinic.name}
+                key={clinic.providerId}
                 className="relative flex h-[450px] w-[320px] shrink-0 flex-col overflow-hidden rounded-2xl border border-orange-100 bg-white text-left shadow-sm transition-shadow hover:shadow-lg motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:-translate-y-1 md:h-[470px] md:w-[380px] focus-within:ring-2 focus-within:ring-brand-600"
               >
                 <div className="relative h-44 w-full bg-orange-50">
-                  <Image
-                    src={clinic.image}
-                    alt=""
-                    fill
-                    sizes="(max-width: 768px) 320px, 380px"
-                    className="object-cover"
-                  />
+                  <ClinicImage src={clinic.image} sizes="(max-width: 768px) 320px, 380px" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                   <span className="absolute bottom-4 left-4 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-brand-800 shadow-sm">
                     Santé
@@ -195,13 +202,7 @@ export function ClinicsCarouselSection() {
         {selectedClinic ? (
           <div>
             <div className="relative h-64 w-full bg-orange-50">
-              <Image
-                src={selectedClinic.image}
-                alt=""
-                fill
-                sizes="(max-width: 768px) 100vw, 672px"
-                className="object-cover"
-              />
+              <ClinicImage src={selectedClinic.image} sizes="(max-width: 768px) 100vw, 672px" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
               <button
                 type="button"

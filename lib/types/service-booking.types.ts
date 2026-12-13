@@ -31,6 +31,8 @@ export interface SelectedService {
 
 export interface SelectedClinic {
   id: string;
+  /** Compte prestataire de la clinique (absent des brouillons antérieurs). */
+  providerId?: string;
   name: string;
   image: string;
   location: string;
