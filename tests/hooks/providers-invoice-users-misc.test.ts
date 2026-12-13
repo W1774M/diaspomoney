@@ -98,6 +98,60 @@ describe('useProvidersOptimized', () => {
     unmount();
     expect(signal!.aborted).toBe(true);
   });
+
+  it('ne relance pas la requête quand un objet filtres identique est recréé à chaque rendu', async () => {
+    let resolveFetch!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { resolveFetch = resolve; }));
+    const { result, rerender } = renderHook(() => useProvidersOptimized({ city: 'inline', specialty: '' }));
+    const firstRefetch = result.current.refetch;
+
+    rerender();
+    rerender();
+    expect(result.current.refetch).toBe(firstRefetch);
+    await act(async () => {
+      await result.current.refetch();
+      await result.current.refetch();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(false);
+
+    await act(async () => {
+      resolveFetch(respond({ success: true, data: [{ _id: 'p-inline' }] }));
+    });
+    await waitFor(() => expect(result.current.providers).toEqual([{ _id: 'p-inline' }]));
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('garde le chargement actif quand une requête est remplacée par une plus récente', async () => {
+    let resolveSecond!: (value: unknown) => void;
+    fetchMock
+      .mockImplementationOnce(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(Object.assign(new Error('annulée'), { name: 'AbortError' })));
+          }),
+      )
+      .mockImplementationOnce(() => new Promise(resolve => { resolveSecond = resolve; }));
+    const { result, rerender } = renderHook(({ city }) => useProvidersOptimized({ city }), {
+      initialProps: { city: 'remplacée-1' },
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    rerender({ city: 'remplacée-2' });
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true);
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/providers?city=remplac%C3%A9e-2');
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      resolveSecond(respond({ success: true, data: [{ _id: 'p2' }] }));
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.providers).toEqual([{ _id: 'p2' }]);
+  });
 });
 
 describe('useInvoiceUsers', () => {
