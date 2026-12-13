@@ -79,6 +79,7 @@ let respond: (call: Call) => { ok?: boolean; status?: number; data?: unknown; ba
 
 const clinic = {
   id: 'cl1',
+  providerId: 'prov-cl1',
   name: 'Clinique du Port',
   image: '/c.png',
   location: 'Douala',
@@ -344,7 +345,12 @@ describe('Assistant de réservation de service', () => {
       clientInfo: { firstName: 'Awa', email: 'awa@example.com' },
       beneficiaryInfo: { firstName: 'Moussa', email: 'moussa@example.com', location: { address: 'Yaoundé' } },
       selectedService: { serviceId: 'svc-a', price: 100 },
-      metadata: { draftBookingId: 'draft-1', clinicId: 'cl1', clinicSpecialties: 'Cardiologie, Pédiatrie' },
+      metadata: {
+        draftBookingId: 'draft-1',
+        clinicId: 'cl1',
+        clinicProviderId: 'prov-cl1',
+        clinicSpecialties: 'Cardiologie, Pédiatrie',
+      },
     });
     expect(book.body.appointmentDate).toBeUndefined();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();

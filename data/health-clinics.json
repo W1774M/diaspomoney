@@ -1,0 +1,62 @@
+[
+  {
+    "slug": "clinique-saint-petersbourg",
+    "name": "CLINIQUE SAINT PETERSBOURG",
+    "image": "/img/partners/image-saint-petersboug.png",
+    "district": "Bonaberi",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Médecine Générale", "Pédiatrie", "Gynécologie", "Kinésiste", "Laboratoire Biomédical"],
+    "consultationPrices": { "generalist": 19, "specialist": 29, "currency": "EUR" }
+  },
+  {
+    "slug": "clinique-house-health",
+    "name": "CLINIQUE House Health",
+    "image": "/img/partners/imimaege-house-health.png",
+    "district": "Longpome",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Médecine Générale", "Cardiologie", "Gynécologie", "Neurologie", "Neurochirurgie", "Pédiatrie"],
+    "consultationPrices": { "generalist": 19, "specialist": 29, "currency": "EUR" }
+  },
+  {
+    "slug": "clinique-medico-pediatrique-ma-vie",
+    "name": "Clinique Médico Pédiatrique Ma Vie",
+    "image": "/img/partners/image-ma-vie.png",
+    "district": "Yassa",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Médecine Générale", "Pédiatrie", "Gynécologie", "ORL", "Laboratoire", "Chirurgie générale", "Accouchement"],
+    "consultationPrices": { "generalist": 19, "specialist": 29, "currency": "EUR" }
+  },
+  {
+    "slug": "clinique-dentaire-yosam",
+    "name": "Clinique Dentaire Yosam",
+    "image": "/img/partners/image-yosam.png",
+    "district": "New-belle",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Chirurgie dentaire", "Ortho dentiste"],
+    "consultationPrices": { "specialist": 29, "currency": "EUR" }
+  },
+  {
+    "slug": "clinique-de-bonapriso",
+    "name": "Clinique de Bonapriso",
+    "image": "/img/partners/image-bonapriso.png",
+    "district": "Bonapriso",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Médecine Générale", "Chirurgie générale", "Endocrino", "Gynécologie"],
+    "consultationPrices": { "generalist": 19, "specialist": 29, "currency": "EUR" }
+  },
+  {
+    "slug": "clinique-de-deido",
+    "name": "Clinique de Deido",
+    "image": "/img/partners/image-deido.png",
+    "district": "Bonantone",
+    "city": "Douala",
+    "country": "CM",
+    "specialties": ["Médecine Générale", "Chirurgie générale"],
+    "consultationPrices": { "generalist": 19, "specialist": 29, "currency": "EUR" }
+  }
+]
