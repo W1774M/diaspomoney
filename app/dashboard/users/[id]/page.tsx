@@ -513,6 +513,9 @@ function UserDetailPageContent() {
                     <p className='text-gray-900'>
                       {(user.providerInfo as any).professionalAddress.street}
                     </p>
+                    {(user.providerInfo as any).professionalAddress.district && (
+                      <p className='text-gray-700'>{(user.providerInfo as any).professionalAddress.district}</p>
+                    )}
                     <p className='text-gray-700'>
                       {(user.providerInfo as any).professionalAddress.postalCode} {(user.providerInfo as any).professionalAddress.city}
                     </p>
