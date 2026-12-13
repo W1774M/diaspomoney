@@ -14,7 +14,6 @@ import {
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from 'react-international-phone';
 import {
-  Badge,
   BookOpen,
   GraduationCap,
   Mail,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { Button } from '../ui';
+import { Badge } from '../ui/Badge';
 import { Separator } from '../ui/Separator';
 import { Textarea } from '../ui/Textarea';
 

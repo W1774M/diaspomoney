@@ -190,7 +190,8 @@ export default function CreateUserModal({
       const isInstitutionProvider = isProvider && formData.providerType === ProviderType.INSTITUTION;
       // Si l'utilisateur est customer ET provider, les champs firstName/lastName sont optionnels
       const isCustomerAndProvider = isCustomer && isProvider;
-      const requiresBaseName = !isInstitutionProvider && !isCustomerAndProvider;
+      // Un prestataire est nommé par sa fiche prestataire (validée plus bas).
+      const requiresBaseName = !isProvider;
       
       if (!formData.email || formData.roles.length === 0) {
         addError(
@@ -274,8 +275,11 @@ export default function CreateUserModal({
             userFirstName = formData.institutionName || formData.firstName || '';
             userLastName = formData.lastName || '';
           }
+        } else if (isProvider) {
+          userName = `${formData.individualFirstName} ${formData.individualLastName}`;
+          userFirstName = formData.individualFirstName;
+          userLastName = formData.individualLastName;
         } else {
-          // Cas normal : customer seul ou provider seul (individuel)
           userName = formData.firstName && formData.lastName
             ? `${formData.firstName} ${formData.lastName}`
             : formData.email; // Fallback sur l'email
@@ -505,11 +509,11 @@ export default function CreateUserModal({
               </div>
             </div>
 
-            {/* Informations client */}
-            {isCustomer && !isProvider && (
+            {/* Identité (client, admin, CSM…) : un prestataire est nommé par sa fiche */}
+            {formData.roles.length > 0 && !isProvider && (
               <div className="bg-gray-50 rounded-lg p-6">
                 <h2 className="text-lg font-semibold text-gray-900 mb-4">
-                  Informations client
+                  {isCustomer ? 'Informations client' : 'Identité'}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
