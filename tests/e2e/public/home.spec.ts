@@ -9,7 +9,6 @@ import { expect, test, type Page } from '@playwright/test';
 
 import seed from '../../../data/health-clinics.json';
 import { toClinicOption } from '../../../lib/clinics';
-import { buildClinicProviderDocument } from '../../../scripts/seed-health-clinics.mjs';
 
 /** Choix de cookies déjà fait : le bandeau ne recouvre pas la page (hors tests du bandeau). */
 async function withConsentDecided(page: Page) {
@@ -20,8 +19,20 @@ async function withConsentDecided(page: Page) {
 
 /** La base e2e est vide : les cliniques importées par le script sont servies par une réponse simulée. */
 async function withSeededClinics(page: Page) {
+  // Même forme que les documents créés par scripts/seed-health-clinics.mjs (non importable ici :
+  // Playwright charge les .mjs en CommonJS).
   const clinics = seed.map((clinic, index) =>
-    toClinicOption({ _id: `e2e-${index + 1}`, ...buildClinicProviderDocument(clinic) }),
+    toClinicOption({
+      _id: `e2e-${index + 1}`,
+      name: clinic.name,
+      avatar: clinic.image,
+      providerInfo: {
+        slug: clinic.slug,
+        specialties: clinic.specialties,
+        professionalAddress: { district: clinic.district, city: clinic.city, country: clinic.country },
+        consultationPrices: clinic.consultationPrices,
+      },
+    }),
   );
   await page.route('**/api/clinics**', (route) => {
     const url = new URL(route.request().url());
