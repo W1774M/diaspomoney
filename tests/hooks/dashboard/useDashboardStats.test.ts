@@ -25,7 +25,7 @@ const mockBookings = [
   { id: 'b3', requesterId: 'user2' },
 ];
 
-const mockUseUsers = vi.fn(() => ({
+const mockUseUsers = vi.fn((_options?: { enabled?: boolean }) => ({
   users: mockUsers,
   total: 5,
 }));
@@ -40,7 +40,7 @@ const mockUseInvoices = vi.fn(() => ({
 }));
 
 vi.mock('@/hooks', () => ({
-  useUsers: () => mockUseUsers(),
+  useUsers: (options?: { enabled?: boolean }) => mockUseUsers(options),
   useBookings: () => mockUseBookings(),
   useInvoices: () => mockUseInvoices(),
 }));
@@ -148,6 +148,15 @@ describe('useDashboardStats', () => {
     expect(mockUseUsers).toHaveBeenCalled();
     expect(mockUseBookings).toHaveBeenCalled();
     expect(mockUseInvoices).toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, false, true],
+    [false, true, true],
+    [false, false, false],
+  ])('charge les utilisateurs seulement pour l’équipe (admin=%s, csm=%s → %s)', (isAdmin, isCSM, enabled) => {
+    renderHook(() => useDashboardStats({ userId: 'user1', isAdmin, isCSM }));
+    expect(mockUseUsers).toHaveBeenCalledWith(expect.objectContaining({ enabled }));
   });
 
   it('devrait gérer un userId undefined pour non-admin', () => {
