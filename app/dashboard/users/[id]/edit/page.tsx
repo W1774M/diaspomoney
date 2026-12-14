@@ -171,28 +171,14 @@ function EditUserPageContent() {
   }, []);
 
   const handleRoleChange = useCallback((role: string, checked: boolean) => {
-    const currentUserRoles = currentUser?.roles || [];
-    const isSuperAdmin = currentUserRoles.includes(ROLES.SUPERADMIN);
-    
-    // Empêcher un admin de s'attribuer le rôle SUPERADMIN
-    if (!isSuperAdmin && role === ROLES.SUPERADMIN) {
-      addError('Vous ne pouvez pas vous attribuer le rôle SUPERADMIN');
-      return;
-    }
-    
-    // Empêcher un admin d'attribuer le rôle SUPERADMIN à quelqu'un d'autre
-    if (!isSuperAdmin && checked && role === ROLES.SUPERADMIN) {
-      addError('Seuls les super administrateurs peuvent attribuer le rôle SUPERADMIN');
-      return;
-    }
-    
+    // SUPERADMIN n'apparaît dans availableRoles que pour un super admin.
     setFormData(prev => ({
       ...prev,
       roles: checked
         ? [...prev.roles, role]
         : prev.roles.filter(r => r !== role),
     }));
-  }, [currentUser?.roles, addError]);
+  }, []);
 
   const handlePreferenceChange = useCallback((field: string, value: any) => {
     setFormData(prev => ({
@@ -254,19 +240,14 @@ function EditUserPageContent() {
         updateData.firstName = formData.institutionName;
         updateData.lastName = '';
       } else if (isCustomerAndProvider) {
-        if (formData.providerType === ProviderType.INDIVIDUAL) {
-          updateData.name = formData.individualFirstName && formData.individualLastName
-            ? `${formData.individualFirstName} ${formData.individualLastName}`
-            : formData.firstName && formData.lastName
-            ? `${formData.firstName} ${formData.lastName}`
-            : formData.name || formData.email;
-          updateData.firstName = formData.individualFirstName || formData.firstName || '';
-          updateData.lastName = formData.individualLastName || formData.lastName || '';
-        } else {
-          updateData.name = formData.institutionName || formData.firstName || formData.name || formData.email;
-          updateData.firstName = formData.institutionName || formData.firstName || '';
-          updateData.lastName = formData.lastName || '';
-        }
+        // Entreprise déjà traitée ci-dessus : ici le prestataire est individuel.
+        updateData.name = formData.individualFirstName && formData.individualLastName
+          ? `${formData.individualFirstName} ${formData.individualLastName}`
+          : formData.firstName && formData.lastName
+          ? `${formData.firstName} ${formData.lastName}`
+          : formData.name || formData.email;
+        updateData.firstName = formData.individualFirstName || formData.firstName || '';
+        updateData.lastName = formData.individualLastName || formData.lastName || '';
       } else {
         updateData.name = formData.firstName && formData.lastName
           ? `${formData.firstName} ${formData.lastName}`

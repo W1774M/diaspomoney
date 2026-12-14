@@ -462,9 +462,6 @@ export * from './services.types';
 // BTP - Exporter les types BTP
 export * from './btp.types';
 
-// Components - Exporter les types de composants
-export * from './components.types';
-
 // Stripe - Exporter les types Stripe (sans StripePaymentMethod et StripeWebhookEvent qui sont déjà exportés)
 export type {
   StripePaymentIntent,
