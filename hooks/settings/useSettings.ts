@@ -125,6 +125,11 @@ export function useSettings() {
         marketingConsent: (user as any).marketingConsent === true,
         kycConsent: (user as any).kycConsent === true,
       });
+
+      setSecurityData(prev => ({
+        ...prev,
+        twoFactorEnabled: (user as any).twoFactorEnabled === true,
+      }));
     }
   }, [user]);
 
@@ -189,12 +194,21 @@ export function useSettings() {
               },
             }),
           });
+        } else if (dataType === 'security') {
+          response = await fetch('/api/users/me/security', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              currentPassword: securityData.currentPassword,
+              newPassword: securityData.newPassword,
+              confirmPassword: securityData.confirmPassword,
+              twoFactorEnabled: securityData.twoFactorEnabled,
+            }),
+          });
         } else {
-          // Pour les autres types, simuler une sauvegarde
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          alert('Paramètres sauvegardés avec succès !');
-          setSaving(false);
-          return;
+          throw new Error(`Type de paramètres non supporté : ${dataType}`);
         }
 
         if (!response.ok) {
@@ -217,11 +231,7 @@ export function useSettings() {
         setSaving(false);
       }
     },
-    [
-      profileData,
-      preferencesData,
-      privacyData,
-    ],
+    [profileData, preferencesData, privacyData, securityData],
   );
 
   return {

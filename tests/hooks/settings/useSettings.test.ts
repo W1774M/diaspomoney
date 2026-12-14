@@ -181,22 +181,50 @@ describe('useSettings', () => {
     expect(result.current.saving).toBe(false);
   });
 
-  it('simule la sauvegarde pour un type non géré (ex. security)', async () => {
-    vi.useFakeTimers();
+  it('sauvegarde la sécurité via /api/users/me/security', async () => {
+    mockUseAuth.mockReturnValue({ user: { name: 'Awa', email: 'a@b.c' } });
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true }));
+    const { result } = renderHook(() => useSettings());
+
+    await act(async () => {
+      result.current.setSecurityData(prev => ({
+        ...prev,
+        currentPassword: 'Ancien!123',
+        newPassword: 'Nouveau!123',
+        confirmPassword: 'Nouveau!123',
+      }));
+    });
+    await act(async () => {
+      await result.current.handleSave('security');
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/users/me/security',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          currentPassword: 'Ancien!123',
+          newPassword: 'Nouveau!123',
+          confirmPassword: 'Nouveau!123',
+          twoFactorEnabled: false,
+        }),
+      }),
+    );
+    expect(alertSpy).toHaveBeenCalledWith('Paramètres sauvegardés avec succès !');
+    expect(reloadSpy).toHaveBeenCalled();
+  });
+
+  it('refuse un type de paramètres inconnu', async () => {
     mockUseAuth.mockReturnValue({ user: { name: 'Awa', email: 'a@b.c' } });
     const { result } = renderHook(() => useSettings());
 
-    let pending: Promise<void>;
     await act(async () => {
-      pending = result.current.handleSave('security');
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-      await pending!;
+      await result.current.handleSave('complaints');
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledWith('Paramètres sauvegardés avec succès !');
-    expect(result.current.saving).toBe(false);
+    expect(alertSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/non supporté/),
+    );
   });
 });
