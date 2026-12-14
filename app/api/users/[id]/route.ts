@@ -54,6 +54,19 @@ export async function GET(
       );
     }
 
+    // Chacun lit son propre profil ; ceux des autres sont réservés à l'équipe.
+    const currentUserId = session.user.id;
+    if (currentUserId !== userId) {
+      // Rôles lus sans cache, comme pour PUT et DELETE
+      const { roles } = await userService.getAuthorizationContext(currentUserId);
+      const isStaff = [ROLES.ADMIN, ROLES.SUPERADMIN, ROLES.CSM].some(role => roles.includes(role));
+
+      if (!isStaff) {
+        log.warn({ currentUserId, userId }, 'User attempted to read another user profile');
+        return NextResponse.json({ error: 'Permissions insuffisantes' }, { status: 403 });
+      }
+    }
+
     log.debug({ userId }, 'Fetching user');
 
     // Utiliser le service avec décorateurs (@Log, @Cacheable)

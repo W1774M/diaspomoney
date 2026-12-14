@@ -3,6 +3,7 @@ import { DATABASE, ROLES } from '@/lib/constants';
 import { getMongoClient } from '@/lib/database/mongodb';
 import { bookingMapper } from '@/lib/mappers';
 import { bookingService } from '@/services/booking/booking.service';
+import { userService } from '@/services/user/user.service';
 import mongoose from 'mongoose';
 import { ObjectId } from 'mongodb';
 
@@ -51,6 +52,29 @@ async function isProviderInCsmPortfolio(userId: string, providerId?: string): Pr
   return ids.includes(providerId);
 }
 
+/**
+ * Nom de la personne qui a pris en charge la réservation (absent des anciennes réservations).
+ * Seul le nom est exposé : le client ne peut pas lire le profil d'un membre de l'équipe.
+ */
+async function withTakenChargeByName<T extends { metadata?: unknown }>(booking: T): Promise<T> {
+  const metadata = (booking.metadata ?? {}) as Record<string, unknown>;
+  const takenChargeBy = metadata['takenChargeBy'];
+  if (typeof takenChargeBy !== 'string' || !takenChargeBy || metadata['takenChargeByName']) {
+    return booking;
+  }
+
+  try {
+    const { firstName, lastName } = await userService.getUserProfile(takenChargeBy);
+    const takenChargeByName = `${firstName || ''} ${lastName || ''}`.trim();
+    return takenChargeByName
+      ? { ...booking, metadata: { ...metadata, takenChargeByName } }
+      : booking;
+  } catch {
+    // Compte supprimé : la réservation reste consultable, sans le nom.
+    return booking;
+  }
+}
+
 export async function getBookingDetailsUseCase({
   bookingId,
   userId,
@@ -74,7 +98,7 @@ export async function getBookingDetailsUseCase({
     canAccessBookingDirectly({ roles, userId, providerId, requesterId }) ||
     (roles.includes(ROLES.CSM) && await isProviderInCsmPortfolio(userId, providerId))
   ) {
-    return mappedBooking;
+    return withTakenChargeByName(mappedBooking);
   }
 
   throw ApiErrors.FORBIDDEN;

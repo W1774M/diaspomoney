@@ -144,6 +144,7 @@ export async function PUT(
       // Si le statut passe à CONFIRMED, enregistrer qui a pris en charge
       if (data.status === BOOKING_STATUSES.CONFIRMED && existingBooking.status !== BOOKING_STATUSES.CONFIRMED) {
         metadataUpdates['takenChargeBy'] = session.user.id;
+        if (session.user.name) metadataUpdates['takenChargeByName'] = session.user.name;
         metadataUpdates['takenChargeAt'] = new Date().toISOString();
         log.info({ bookingId, userId: session.user.id }, 'Recording who took charge of booking');
       }

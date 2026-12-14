@@ -1,9 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { getPaymentStatusDisplay } from '@/lib/bookings/utils';
 import { BOOKING_STATUSES } from '@/lib/constants';
-import { useUser } from '@/hooks/users/useUser';
 import { useBookingSharedElements } from '@/hooks/bookings/useBookingSharedElements';
 import type { BookingResponse } from '@/lib/mappers/booking.mapper';
 // Un identifiant de service ou « admin-draft » n'est pas un prestataire : « Non attribué »
@@ -25,18 +23,9 @@ export default function BookingInfoSidebar({
   const assignedProviderEmail = booking.metadata?.['assignedProviderEmail'] as string | undefined;
   const assignedProviderAssignedAt = booking.metadata?.['assignedProviderAssignedAt'] as string | undefined;
   const takenChargeBy = booking.metadata?.['takenChargeBy'] as string | undefined;
+  // Nom fourni par l'API de réservation : un client ne peut pas lire le profil d'un agent
+  const takenChargeByName = booking.metadata?.['takenChargeByName'] as string | undefined;
   const takenChargeAt = booking.metadata?.['takenChargeAt'] as string | undefined;
-  
-  // Récupérer les infos de l'utilisateur qui a pris en charge
-  const { user: takenChargeUser, fetchUser } = useUser();
-  const [loadingTakenChargeUser, setLoadingTakenChargeUser] = useState(false);
-  
-  useEffect(() => {
-    if (takenChargeBy && !takenChargeUser && !loadingTakenChargeUser) {
-      setLoadingTakenChargeUser(true);
-      fetchUser(takenChargeBy).finally(() => setLoadingTakenChargeUser(false));
-    }
-  }, [takenChargeBy, takenChargeUser, fetchUser, loadingTakenChargeUser]);
   
   // Déterminer le statut de paiement : si la commande est CONFIRMED ou FINISHED, le paiement est considéré comme confirmé
   // Mais seulement si l'utilisateur a le droit de voir les infos de paiement
@@ -80,13 +69,7 @@ export default function BookingInfoSidebar({
           <div>
             <p className="text-sm text-gray-500">Prise en charge par</p>
             <p className="font-semibold text-sm sm:text-base text-gray-900 break-words">
-              {loadingTakenChargeUser ? (
-                <span className="text-gray-500">Chargement...</span>
-              ) : takenChargeUser ? (
-                `${takenChargeUser.firstName || ''} ${takenChargeUser.lastName || ''}`.trim() || takenChargeUser.email || takenChargeBy
-              ) : (
-                takenChargeBy
-              )}
+              {takenChargeByName || 'Équipe DiaspoMoney'}
             </p>
             {takenChargeAt && (
               <p className="text-xs text-gray-500 mt-1">

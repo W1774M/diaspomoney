@@ -8,12 +8,28 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/hooks/bookings/useBookingSharedElements', () => ({
   useBookingSharedElements: () => ({ isElementAllowed: () => true }),
 }));
-vi.mock('@/hooks/users/useUser', () => ({ useUser: () => ({ user: null, fetchUser: vi.fn() }) }));
 
 import BookingInfoSidebar from '@/components/bookings/BookingInfoSidebar';
 
 const booking = (providerId: string) =>
   ({ id: 'b1', providerId, status: 'PENDING', metadata: {}, createdAt: new Date(), updatedAt: new Date() }) as never;
+
+describe('BookingInfoSidebar — prise en charge', () => {
+  const taken = (metadata: Record<string, unknown>) =>
+    ({ id: 'b1', providerId: '', status: 'CONFIRMED', metadata }) as never;
+
+  it('affiche le nom fourni par l’API, sans lire le profil de l’agent', () => {
+    render(<BookingInfoSidebar booking={taken({ takenChargeBy: 'agent-1', takenChargeByName: 'Awa Diop' })} formattedReservationNumber='RES-1' />);
+    expect(screen.getByText('Awa Diop')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('affiche « Équipe DiaspoMoney » quand le nom est inconnu', () => {
+    render(<BookingInfoSidebar booking={taken({ takenChargeBy: 'agent-1' })} formattedReservationNumber='RES-1' />);
+    expect(screen.getByText('Équipe DiaspoMoney')).toBeInTheDocument();
+    expect(screen.queryByText('agent-1')).not.toBeInTheDocument();
+  });
+});
 
 describe('BookingInfoSidebar — prestataire attribué', () => {
   it.each(['consultation-medical', 'admin-draft', ''])('« %s » s’affiche « Non attribué »', (providerId) => {
