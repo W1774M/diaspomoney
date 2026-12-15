@@ -1,11 +1,10 @@
 /**
  * Utilitaires d'affichage : réservations (libellés, numéro, progression), utilisateurs
- * (couleurs, icônes, dates) et cliniques partenaires.
+ * (couleurs, icônes, dates).
  */
 import { isValidElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { getHealthClinicById, HEALTH_CLINICS } from '@/lib/clinics';
 import { calculateIsProgressComplete, formatReservationNumber, getServiceTypeLabel } from '@/lib/utils/booking.utils';
 import { formatUserDate, getRoleColor, getRoleIcon, getStatusColor } from '@/lib/utils/user-utils';
 
@@ -69,23 +68,5 @@ describe('user-utils', () => {
     const d = new Date(2026, 10, 22, 9, 5);
     expect(formatUserDate(d)).toMatch(/^22\/11\/2026\D+09:05$/);
     expect(formatUserDate(d.toISOString())).toBe(formatUserDate(d));
-  });
-});
-
-describe('clinics', () => {
-  it('retrouve une clinique par identifiant', () => {
-    expect(getHealthClinicById('clinique-de-deido')).toMatchObject({ name: 'Clinique de Deido', country: 'CM' });
-    expect(getHealthClinicById('inconnue')).toBeNull();
-    expect(getHealthClinicById(null)).toBeNull();
-    expect(getHealthClinicById(undefined)).toBeNull();
-  });
-
-  it('a des identifiants uniques et des données complètes', () => {
-    expect(new Set(HEALTH_CLINICS.map((c) => c.id)).size).toBe(HEALTH_CLINICS.length);
-    for (const c of HEALTH_CLINICS) {
-      expect(c.image).toMatch(/^\/img\//);
-      expect(c.country).toMatch(/^[A-Z]{2}$/);
-      expect(c.specialties.length).toBeGreaterThan(0);
-    }
   });
 });

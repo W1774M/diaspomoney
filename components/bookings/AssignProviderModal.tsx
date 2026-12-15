@@ -27,7 +27,8 @@ export default function AssignProviderModal({
 }: AssignProviderModalProps) {
   const notificationManager = useNotificationManager();
 
-  const [mode, setMode] = useState<AssignMode>('registered');
+  const initialMode: AssignMode = currentAssignedProviderEmail ? 'external' : 'registered';
+  const [mode, setMode] = useState<AssignMode>(initialMode);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [providersLoading, setProvidersLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -57,24 +58,29 @@ export default function AssignProviderModal({
 
   const [submitting, setSubmitting] = useState(false);
 
-  // Reset state on open
-  useEffect(() => {
-    if (!isOpen) return;
-    setMode(currentAssignedProviderEmail ? 'external' : 'registered');
-    setSelectedProviderId(currentProviderId || '');
-    setExternalEmail(currentAssignedProviderEmail || '');
-    setExternalName('');
-    setSendEmail(true);
-    setSearch('');
-    setSharedElements({
-      clientInfo: true,
-      beneficiaryInfo: true,
-      serviceDetails: true,
-      paymentInfo: false,
-      appointmentInfo: true,
-      additionalOptions: true,
-    });
-  }, [isOpen, currentAssignedProviderEmail, currentProviderId]);
+  // Réinitialisé pendant le rendu (et non dans un effet) : le chargement des
+  // prestataires doit voir le bon mode dès l'ouverture.
+  const openKey = isOpen ? `${currentAssignedProviderEmail ?? ''}|${currentProviderId ?? ''}` : null;
+  const [lastOpenKey, setLastOpenKey] = useState(openKey);
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey);
+    if (openKey !== null) {
+      setMode(initialMode);
+      setSelectedProviderId(currentProviderId || '');
+      setExternalEmail(currentAssignedProviderEmail || '');
+      setExternalName('');
+      setSendEmail(true);
+      setSearch('');
+      setSharedElements({
+        clientInfo: true,
+        beneficiaryInfo: true,
+        serviceDetails: true,
+        paymentInfo: false,
+        appointmentInfo: true,
+        additionalOptions: true,
+      });
+    }
+  }
 
   // Load providers (best-effort, paginated)
   useEffect(() => {

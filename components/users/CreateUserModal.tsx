@@ -22,6 +22,11 @@ import { useNotificationManager } from '@/components/ui/Notification';
 import { logger } from '@/lib/logger';
 import { USER_ROLES, ProviderType, ProviderCategory } from '@/lib/types';
 import { USER_STATUSES as CONST_USER_STATUSES, ROLES } from '@/lib/constants';
+import {
+  EMPTY_PROVIDER_ADDRESS,
+  ProviderAddressFields,
+  providerAddressError,
+} from './ProviderAddressFields';
 
 interface CreateUserModalProps {
   isOpen: boolean;
@@ -61,8 +66,7 @@ export default function CreateUserModal({
     institutionTva: '',
     institutionSiret: '',
     institutionSiren: '',
-    // Adresse professionnelle (commune) - un seul champ pour l'instant
-    professionalAddress: '',
+    professionalAddress: EMPTY_PROVIDER_ADDRESS,
     // Provider autres
     recommended: false,
     specialties: [] as string[],
@@ -120,7 +124,7 @@ export default function CreateUserModal({
         institutionTva: '',
         institutionSiret: '',
         institutionSiren: '',
-        professionalAddress: '',
+        professionalAddress: EMPTY_PROVIDER_ADDRESS,
         recommended: false,
         specialties: [],
         specialtyInput: '',
@@ -186,7 +190,8 @@ export default function CreateUserModal({
       const isInstitutionProvider = isProvider && formData.providerType === ProviderType.INSTITUTION;
       // Si l'utilisateur est customer ET provider, les champs firstName/lastName sont optionnels
       const isCustomerAndProvider = isCustomer && isProvider;
-      const requiresBaseName = !isInstitutionProvider && !isCustomerAndProvider;
+      // Un prestataire est nommé par sa fiche prestataire (validée plus bas).
+      const requiresBaseName = !isProvider;
       
       if (!formData.email || formData.roles.length === 0) {
         addError(
@@ -224,11 +229,9 @@ export default function CreateUserModal({
           }
         }
 
-        if (!formData.professionalAddress || formData.professionalAddress.trim() === '') {
-          addError(
-            'L\'adresse professionnelle est obligatoire pour un prestataire',
-            6000,
-          );
+        const addressError = providerAddressError(formData.professionalAddress);
+        if (addressError) {
+          addError(addressError, 6000);
           return;
         }
       }
@@ -251,29 +254,23 @@ export default function CreateUserModal({
         let userLastName: string;
 
         if (isInstitutionProvider) {
-          // Pour les entreprises, utiliser le nom de l'entreprise
           userName = formData.institutionName;
           userFirstName = formData.institutionName;
           userLastName = '';
         } else if (isCustomerAndProvider) {
-          // Pour customer ET provider, utiliser les données du provider si disponibles
-          if (formData.providerType === ProviderType.INDIVIDUAL) {
-            // Utiliser les données individuelles du provider
-            userName = formData.individualFirstName && formData.individualLastName
-              ? `${formData.individualFirstName} ${formData.individualLastName}`
-              : formData.firstName && formData.lastName
-              ? `${formData.firstName} ${formData.lastName}`
-              : formData.email; // Fallback sur l'email
-            userFirstName = formData.individualFirstName || formData.firstName || '';
-            userLastName = formData.individualLastName || formData.lastName || '';
-          } else {
-            // Provider institution mais pas customer seul
-            userName = formData.institutionName || formData.firstName || formData.email;
-            userFirstName = formData.institutionName || formData.firstName || '';
-            userLastName = formData.lastName || '';
-          }
+          // Entreprise déjà traitée ci-dessus : ici le prestataire est individuel.
+          userName = formData.individualFirstName && formData.individualLastName
+            ? `${formData.individualFirstName} ${formData.individualLastName}`
+            : formData.firstName && formData.lastName
+            ? `${formData.firstName} ${formData.lastName}`
+            : formData.email;
+          userFirstName = formData.individualFirstName || formData.firstName || '';
+          userLastName = formData.individualLastName || formData.lastName || '';
+        } else if (isProvider) {
+          userName = `${formData.individualFirstName} ${formData.individualLastName}`;
+          userFirstName = formData.individualFirstName;
+          userLastName = formData.individualLastName;
         } else {
-          // Cas normal : customer seul ou provider seul (individuel)
           userName = formData.firstName && formData.lastName
             ? `${formData.firstName} ${formData.lastName}`
             : formData.email; // Fallback sur l'email
@@ -318,12 +315,7 @@ export default function CreateUserModal({
                 siren: formData.institutionSiren,
               },
             }),
-            professionalAddress: {
-              street: formData.professionalAddress,
-              city: '', // Sera rempli plus tard avec Google API
-              country: '', // Sera rempli plus tard avec Google API
-              postalCode: '', // Sera rempli plus tard avec Google API
-            },
+            professionalAddress: formData.professionalAddress,
           };
         }
 
@@ -508,11 +500,11 @@ export default function CreateUserModal({
               </div>
             </div>
 
-            {/* Informations client */}
-            {isCustomer && !isProvider && (
+            {/* Identité (client, admin, CSM…) : un prestataire est nommé par sa fiche */}
+            {formData.roles.length > 0 && !isProvider && (
               <div className="bg-gray-50 rounded-lg p-6">
                 <h2 className="text-lg font-semibold text-gray-900 mb-4">
-                  Informations client
+                  {isCustomer ? 'Informations client' : 'Identité'}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -779,22 +771,11 @@ export default function CreateUserModal({
                 {/* Adresse professionnelle */}
                 <div className="space-y-4">
                   <h3 className="text-md font-semibold text-gray-800">Adresse professionnelle *</h3>
-                  <div>
-                    <label htmlFor='create-user-modal-professional-address' className="block text-sm font-medium text-gray-700 mb-2">
-                      Adresse complète *
-                    </label>
-                    <input id='create-user-modal-professional-address'
-                      type="text"
-                      value={formData.professionalAddress}
-                      onChange={e => handleInputChange('professionalAddress', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600 focus:border-transparent"
-                      placeholder="123 Rue de la Paix, 75001 Paris, France"
-                      required={isProvider}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">
-                      Saisissez l&apos;adresse complète. Le découpage administratif sera ajouté ultérieurement.
-                    </p>
-                  </div>
+                  <ProviderAddressFields
+                    idPrefix="create-user-modal-address"
+                    value={formData.professionalAddress}
+                    onChange={professionalAddress => setFormData(prev => ({ ...prev, professionalAddress }))}
+                  />
                 </div>
 
                 {/* Catégorie */}

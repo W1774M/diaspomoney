@@ -26,6 +26,19 @@ Voir [`docs/paiements/stripe-depannage.md`](../docs/paiements/stripe-depannage.m
 | --- | --- |
 | `test-coverage.mjs` | `pnpm test:coverage` : les trois suites avec couverture fusionnée et seuils du cliquet |
 
+## Données
+
+| Script | Usage | Rôle |
+| --- | --- | --- |
+| `seed-health-clinics.mjs` | `node scripts/seed-health-clinics.mjs` (aperçu), puis `--apply` | Crée les cliniques partenaires de `data/health-clinics.json` comme prestataires actifs (institution santé) dans la base `MONGODB_URI`. Une clinique déjà présente n'est jamais modifiée. E-mails provisoires `@a-completer.invalid` à remplacer dans l'admin avant d'envoyer l'activation |
+
+Sur le serveur, après le déploiement de la version qui contient le script, il est dans l'image et utilise le `MONGODB_URI` du conteneur (`diaspomoney-app-dev`, `diaspomoney-app-rct` ou `diaspomoney-app-prod`) :
+
+```bash
+docker exec diaspomoney-app-dev node scripts/seed-health-clinics.mjs
+docker exec diaspomoney-app-dev node scripts/seed-health-clinics.mjs --apply
+```
+
 ## Maintenance
 
 | Script | Usage | Rôle |

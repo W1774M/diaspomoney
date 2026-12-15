@@ -19,9 +19,12 @@ export interface UseUsersOptions {
   limit?: number | undefined;
   offset?: number | undefined;
   page?: number | undefined;
+  /** false : aucun appel (l'API est réservée à l'équipe). Par défaut : true. */
+  enabled?: boolean | undefined;
 }
 
 export const useUsers = (options: UseUsersOptions = {}) => {
+  const enabled = options.enabled ?? true;
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -202,6 +205,8 @@ export const useUsers = (options: UseUsersOptions = {}) => {
   }, [currentOptionsKey]);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const currentKey = currentOptionsKey;
     logger.debug({
       currentKey,
@@ -237,7 +242,7 @@ export const useUsers = (options: UseUsersOptions = {}) => {
     // Appeler fetchUsers directement sans délai pour éviter les problèmes de timing
     fetchUsers();
      
-  }, [currentOptionsKey, fetchUsers]);
+  }, [currentOptionsKey, enabled, fetchUsers]);
 
   // Fonction refetch stable qui force un nouveau fetch
   const refetch = useCallback(() => {

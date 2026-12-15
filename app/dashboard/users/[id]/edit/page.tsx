@@ -24,6 +24,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { PhoneInput } from 'react-international-phone';
 import { useNotificationManager } from '@/components/ui/Notification';
+import {
+  EMPTY_PROVIDER_ADDRESS,
+  ProviderAddressFields,
+  providerAddressError,
+  toProviderAddressValue,
+} from '@/components/users/ProviderAddressFields';
 
 /**
  * Contenu de la page d'édition d'un utilisateur
@@ -81,8 +87,7 @@ function EditUserPageContent() {
     institutionTva: '',
     institutionSiret: '',
     institutionSiren: '',
-    // Adresse professionnelle
-    professionalAddress: '',
+    professionalAddress: EMPTY_PROVIDER_ADDRESS,
     // Provider autres
     recommended: false,
     specialties: [] as string[],
@@ -138,7 +143,7 @@ function EditUserPageContent() {
         institutionSiret: providerInfo.institution?.registrationNumbers?.siret || providerInfo.institution?.siret || '',
         institutionSiren: providerInfo.institution?.registrationNumbers?.siren || providerInfo.institution?.siren || '',
         // Adresse professionnelle
-        professionalAddress: providerInfo.professionalAddress?.street || '',
+        professionalAddress: toProviderAddressValue(providerInfo.professionalAddress),
         // Provider autres
         recommended: user.recommended || providerInfo.recommended || false,
         specialties: providerInfo.specialties || user.specialties || [],
@@ -166,28 +171,14 @@ function EditUserPageContent() {
   }, []);
 
   const handleRoleChange = useCallback((role: string, checked: boolean) => {
-    const currentUserRoles = currentUser?.roles || [];
-    const isSuperAdmin = currentUserRoles.includes(ROLES.SUPERADMIN);
-    
-    // Empêcher un admin de s'attribuer le rôle SUPERADMIN
-    if (!isSuperAdmin && role === ROLES.SUPERADMIN) {
-      addError('Vous ne pouvez pas vous attribuer le rôle SUPERADMIN');
-      return;
-    }
-    
-    // Empêcher un admin d'attribuer le rôle SUPERADMIN à quelqu'un d'autre
-    if (!isSuperAdmin && checked && role === ROLES.SUPERADMIN) {
-      addError('Seuls les super administrateurs peuvent attribuer le rôle SUPERADMIN');
-      return;
-    }
-    
+    // SUPERADMIN n'apparaît dans availableRoles que pour un super admin.
     setFormData(prev => ({
       ...prev,
       roles: checked
         ? [...prev.roles, role]
         : prev.roles.filter(r => r !== role),
     }));
-  }, [currentUser?.roles, addError]);
+  }, []);
 
   const handlePreferenceChange = useCallback((field: string, value: any) => {
     setFormData(prev => ({
@@ -227,6 +218,12 @@ function EditUserPageContent() {
       const isInstitutionProvider = isProvider && formData.providerType === ProviderType.INSTITUTION;
       const isCustomerAndProvider = isCustomer && isProvider;
 
+      const addressError = isProvider ? providerAddressError(formData.professionalAddress) : null;
+      if (addressError) {
+        addError(addressError, 6000);
+        return;
+      }
+
       // Construire les données de mise à jour
       const updateData: any = {
         email: formData.email,
@@ -243,19 +240,14 @@ function EditUserPageContent() {
         updateData.firstName = formData.institutionName;
         updateData.lastName = '';
       } else if (isCustomerAndProvider) {
-        if (formData.providerType === ProviderType.INDIVIDUAL) {
-          updateData.name = formData.individualFirstName && formData.individualLastName
-            ? `${formData.individualFirstName} ${formData.individualLastName}`
-            : formData.firstName && formData.lastName
-            ? `${formData.firstName} ${formData.lastName}`
-            : formData.name || formData.email;
-          updateData.firstName = formData.individualFirstName || formData.firstName || '';
-          updateData.lastName = formData.individualLastName || formData.lastName || '';
-        } else {
-          updateData.name = formData.institutionName || formData.firstName || formData.name || formData.email;
-          updateData.firstName = formData.institutionName || formData.firstName || '';
-          updateData.lastName = formData.lastName || '';
-        }
+        // Entreprise déjà traitée ci-dessus : ici le prestataire est individuel.
+        updateData.name = formData.individualFirstName && formData.individualLastName
+          ? `${formData.individualFirstName} ${formData.individualLastName}`
+          : formData.firstName && formData.lastName
+          ? `${formData.firstName} ${formData.lastName}`
+          : formData.name || formData.email;
+        updateData.firstName = formData.individualFirstName || formData.firstName || '';
+        updateData.lastName = formData.individualLastName || formData.lastName || '';
       } else {
         updateData.name = formData.firstName && formData.lastName
           ? `${formData.firstName} ${formData.lastName}`
@@ -290,12 +282,7 @@ function EditUserPageContent() {
               siren: formData.institutionSiren,
             },
           }),
-          professionalAddress: {
-            street: formData.professionalAddress,
-            city: '', // Sera rempli plus tard avec Google API
-            country: '', // Sera rempli plus tard avec Google API
-            postalCode: '', // Sera rempli plus tard avec Google API
-          },
+          professionalAddress: formData.professionalAddress,
         };
         updateData.recommended = formData.recommended;
       }
@@ -722,22 +709,11 @@ function EditUserPageContent() {
             {/* Adresse professionnelle */}
             <div className='space-y-4'>
               <h3 className='text-md font-semibold text-gray-800'>Adresse professionnelle *</h3>
-              <div>
-                <label htmlFor='edit-professional-address' className='block text-sm font-medium text-gray-700 mb-2'>
-                  Adresse complète *
-                </label>
-                <input id='edit-professional-address'
-                  type='text'
-                  value={formData.professionalAddress}
-                  onChange={e => handleInputChange('professionalAddress', e.target.value)}
-                  className='w-full px-3 py-2 border border-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600 focus:border-transparent'
-                  placeholder='123 Rue de la Paix, 75001 Paris, France'
-                  required
-                />
-                <p className='mt-1 text-xs text-gray-500'>
-                  Saisissez l&apos;adresse complète. Le découpage administratif sera ajouté ultérieurement.
-                </p>
-              </div>
+              <ProviderAddressFields
+                idPrefix='edit-address'
+                value={formData.professionalAddress}
+                onChange={professionalAddress => setFormData(prev => ({ ...prev, professionalAddress }))}
+              />
             </div>
 
             {/* Catégorie */}

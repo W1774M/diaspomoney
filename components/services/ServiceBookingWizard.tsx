@@ -505,6 +505,7 @@ export function ServiceBookingWizard({
             clinicSpecialties: state.selectedClinic.specialties.join(', '),
             clinicGeneralistPrice: state.selectedClinic.generalistPrice || '',
             clinicSpecialistPrice: state.selectedClinic.specialistPrice || '',
+            ...(state.selectedClinic.providerId && { clinicProviderId: state.selectedClinic.providerId }),
           }),
           ...(promotionCodeData && {
             promotionCode: promotionCodeData.label,

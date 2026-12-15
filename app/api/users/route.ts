@@ -19,6 +19,7 @@ import { LANGUAGES, TIMEZONES, USER_STATUSES, ROLES } from '@/lib/constants';
 import { NextRequest } from 'next/server';
 import { requireApiRoles } from '@/lib/api/auth';
 import { getPublicBaseUrl } from '@/lib/api/public-url';
+import { normalizeProfessionalAddress } from '@/lib/users/provider-info';
 
 type CreateUserInput = z.infer<typeof CreateUserSchema>;
 
@@ -35,6 +36,9 @@ type CreateUserInput = z.infer<typeof CreateUserSchema>;
  */
 export async function GET(request: NextRequest) {
   return handleApiRoute(request, async () => {
+    // Données personnelles : réservé à l'équipe (le tableau de bord CSM affiche aussi cette liste).
+    await requireApiRoles([ROLES.ADMIN, ROLES.SUPERADMIN, ROLES.CSM]);
+
     const { searchParams } = new URL(request.url);
 
     // Validation des paramètres de requête
@@ -270,7 +274,7 @@ export async function POST(request: NextRequest) {
           category: extendedData.providerInfo.category,
           specialties: extendedData.providerInfo.specialties || [],
           recommended: extendedData.providerInfo.recommended || false,
-          professionalAddress: extendedData.providerInfo.professionalAddress,
+          professionalAddress: normalizeProfessionalAddress(extendedData.providerInfo.professionalAddress),
         };
 
         if (extendedData.providerInfo.type === 'INDIVIDUAL' && extendedData.providerInfo.individual) {
