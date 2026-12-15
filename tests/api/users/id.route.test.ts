@@ -6,16 +6,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '507f1f77bcf86cd799439011';
 
-const { mockAuth, getUserProfile, updateUser, getAuthorizationContext } = vi.hoisted(() => ({
+const { mockAuth, getUserProfile, updateUserProfile, getAuthorizationContext } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   getUserProfile: vi.fn(),
-  updateUser: vi.fn(),
+  updateUserProfile: vi.fn(),
   getAuthorizationContext: vi.fn(),
 }));
 
 vi.mock('@/auth', () => ({ auth: mockAuth }));
 vi.mock('@/services/user/user.service', () => ({
-  userService: { getUserProfile, updateUser, getAuthorizationContext },
+  userService: { getUserProfile, updateUserProfile, getAuthorizationContext },
 }));
 
 import { GET, PUT } from '@/app/api/users/[id]/route';
@@ -113,6 +113,55 @@ describe('/api/users/[id]', () => {
     it('répond 401 sans session', async () => {
       mockAuth.mockResolvedValue(null);
       expect((await put({ firstName: 'Ada' })).status).toBe(401);
+    });
+
+    const as = (id: string, ...roles: string[]) => {
+      mockAuth.mockResolvedValue({ user: { id, roles } });
+      getAuthorizationContext.mockResolvedValue({ id, roles, status: 'ACTIVE' });
+      updateUserProfile.mockResolvedValue({ id: USER, email: 'ada@test.fr' });
+    };
+
+    it.each([
+      ['roles', ['ADMIN']],
+      ['status', 'ACTIVE'],
+      ['recommended', true],
+      ['clientNotes', 'note'],
+      ['providerInfo', { recommended: true }],
+    ])('refuse à un client de modifier son champ « %s » (403)', async (field, value) => {
+      as(USER, 'CUSTOMER');
+      expect((await put({ [field]: value })).status).toBe(403);
+      expect(updateUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('laisse un client modifier son propre nom', async () => {
+      as(USER, 'CUSTOMER');
+      expect((await put({ firstName: 'Ada' })).status).toBe(200);
+      expect(updateUserProfile).toHaveBeenCalledWith(USER, { firstName: 'Ada' });
+    });
+
+    it('refuse à un client de modifier un autre compte (403)', async () => {
+      as('autre', 'CUSTOMER');
+      expect((await put({ firstName: 'Ada' })).status).toBe(403);
+      expect(updateUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('laisse un admin modifier les rôles d’un autre', async () => {
+      as('autre', 'ADMIN');
+      expect((await put({ roles: ['PROVIDER'] })).status).toBe(200);
+    });
+
+    it.each([['lui-même', USER], ['un autre', 'autre']])(
+      'refuse à un ADMIN d’attribuer SUPERADMIN à %s (403)',
+      async (_, id) => {
+        as(id, 'ADMIN');
+        expect((await put({ roles: ['SUPERADMIN'] })).status).toBe(403);
+        expect(updateUserProfile).not.toHaveBeenCalled();
+      },
+    );
+
+    it('laisse un SUPERADMIN attribuer SUPERADMIN', async () => {
+      as('autre', 'SUPERADMIN');
+      expect((await put({ roles: ['SUPERADMIN'] })).status).toBe(200);
     });
   });
 });
