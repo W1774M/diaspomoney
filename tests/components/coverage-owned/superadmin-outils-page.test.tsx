@@ -67,6 +67,7 @@ describe('Page des outils super-admin', () => {
     );
     render(<SuperAdminOutilsPage />);
     expect(screen.getByText('Chargement…')).toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
     resoudre(await reponse({ tools: outils }));
 
     expect(await screen.findByRole('heading', { name: 'Infrastructure & base de données' })).toBeInTheDocument();
