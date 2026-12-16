@@ -19,9 +19,9 @@ const run = (args) => execFileSync(vitest, args, { stdio: 'inherit', shell: proc
 rmSync(REPORTS, { recursive: true, force: true });
 
 for (const [name, config] of [
-  ['client', 'vitest.config.ts'],
-  ['server', 'vitest.server.config.ts'],
-  ['integration', 'vitest.integration.config.ts'],
+  ['client', 'vitest.config.mts'],
+  ['server', 'vitest.server.config.mts'],
+  ['integration', 'vitest.integration.config.mts'],
 ]) {
   // Poste local : vitest.<suite>.local.mts (non versionné) remplace la config CI s'il existe.
   const local = `vitest.${name}.local.mts`;
@@ -36,7 +36,7 @@ for (const [name, config] of [
 console.log('\n▶ Couverture globale (fusion des trois suites)');
 // `run` est obligatoire : sans lui, Vitest démarre en watch hors CI et refuse la fusion.
 run([
-  'run', '--config', 'vitest.config.ts', `--merge-reports=${REPORTS}`, '--coverage',
+  'run', '--config', 'vitest.config.mts', `--merge-reports=${REPORTS}`, '--coverage',
   '--coverage.reporter=text-summary', '--coverage.reporter=json-summary', '--coverage.reporter=html',
   ...['lines', 'statements', 'functions', 'branches'].map((k) => `--coverage.thresholds.${k}=${thresholds[k]}`),
 ]);
