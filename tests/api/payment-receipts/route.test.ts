@@ -62,4 +62,88 @@ describe('GET /api/payment-receipts', () => {
       expect.any(Object),
     );
   });
+
+  it('assemble les reçus selon le prestataire, les articles et la date', async () => {
+    mockAuth.mockResolvedValue({ user: { id: 'user_1' } });
+    const paidAt = new Date('2026-03-01T00:00:00.000Z');
+    const createdAt = new Date('2026-02-01T00:00:00.000Z');
+    mockFindById.mockImplementation(async (id: string) => {
+      if (id === 'casse') throw new Error('introuvable');
+      if (id === 'vide') return { id: 'vide' };
+      if (id === 'nom') return { _id: 'nom', firstName: 'Awa', lastName: 'Diop' };
+      if (id === 'absent') return null;
+      return { id, name: 'Clinique' };
+    });
+    mockFindInvoices.mockResolvedValue({
+      data: [
+        {
+          id: 'in-1',
+          invoiceNumber: 'F-1',
+          amount: 20,
+          metadata: { providerId: 'p1', paymentMethod: 'PayPal' },
+          items: [{ description: 'Radio' }, { description: 'Bilan' }],
+          paidAt,
+          createdAt,
+        },
+        {
+          _id: 'in-2',
+          invoiceNumber: 'F-2',
+          amount: 5,
+          metadata: { providerId: 'nom', serviceName: 'Suivi' },
+          createdAt,
+        },
+        {
+          invoiceNumber: 'F-3',
+          amount: 1,
+          currency: 'XOF',
+          metadata: { providerId: 'casse' },
+          items: [],
+          createdAt,
+        },
+        {
+          id: 'in-4',
+          invoiceNumber: 'F-4',
+          amount: 2,
+          metadata: { providerId: 'absent' },
+          createdAt,
+        },
+        {
+          id: 'in-5',
+          invoiceNumber: 'F-5',
+          amount: 3,
+          metadata: { providerId: 'vide' },
+          createdAt,
+        },
+      ],
+      total: 5,
+    });
+
+    const res = await GET(new NextRequest('http://localhost/api/payment-receipts?page=2&limit=2&status=paid'));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.pagination).toMatchObject({ page: 2, limit: 2, total: 5, pages: 3 });
+    expect(json.receipts[0]).toMatchObject({
+      provider: 'Clinique',
+      service: 'Radio',
+      paymentMethod: 'PayPal',
+      description: 'Radio, Bilan',
+      downloadUrl: '/api/invoices/in-1/download',
+    });
+    expect(json.receipts[1].provider).toBe('Awa Diop');
+    expect(json.receipts[1].service).toBe('Suivi');
+    expect(json.receipts[1].date).toBe(createdAt.toISOString());
+    expect(json.receipts[2].provider).toBe('Prestataire');
+    expect(json.receipts[2].currency).toBe('XOF');
+    expect(json.receipts[2].downloadUrl).toBe('');
+    expect(json.receipts[3].provider).toBe('Prestataire');
+    expect(json.receipts[4].provider).toBe('Prestataire');
+  });
+
+  it('répond 500 si le dépôt de factures échoue', async () => {
+    mockAuth.mockResolvedValue({ user: { id: 'user_1' } });
+    mockFindInvoices.mockRejectedValue(new Error('mongo'));
+    const res = await GET(new NextRequest('http://localhost/api/payment-receipts?page=abc&limit=0'));
+    expect(res.status).toBe(500);
+  });
 });
