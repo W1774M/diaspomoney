@@ -140,7 +140,7 @@ describe('Candidatures prestataires', () => {
       json: async () => {
         throw new Error('mauvais json');
       },
-    } as Response);
+    } as unknown as Response);
     render(<CandidaturesPage />);
     await waitFor(() =>
       expect(notify.addError).toHaveBeenCalledWith('Chargement impossible : Erreur inattendue'),
@@ -152,7 +152,11 @@ describe('Candidatures prestataires', () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method || 'GET';
-      calls.push({ url, method, body: init?.body ? String(init.body) : undefined });
+      if (init?.body) {
+        calls.push({ url, method, body: String(init.body) });
+      } else {
+        calls.push({ url, method });
+      }
       if (method === 'PATCH') {
         const patch = JSON.parse(String(init?.body));
         const current = applications.find((item) => url.endsWith(item.id));

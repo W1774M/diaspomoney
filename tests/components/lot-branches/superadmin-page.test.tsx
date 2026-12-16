@@ -1,7 +1,7 @@
 /**
  * Tableau super admin : santé de la plateforme.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -142,7 +142,7 @@ describe('Tableau de bord super admin', () => {
       text: async () => {
         throw new Error('illisible');
       },
-    } as Response);
+    } as unknown as Response);
     fireEvent.click(screen.getByRole('button', { name: /Rafraîchir/ }));
     expect(await screen.findByText('Erreur health (500)')).toBeInTheDocument();
 
@@ -151,7 +151,7 @@ describe('Tableau de bord super admin', () => {
       json: async () => {
         throw 'boom';
       },
-    } as Response);
+    } as unknown as Response);
     fireEvent.click(screen.getByRole('button', { name: /Rafraîchir/ }));
     expect(await screen.findByText('Erreur inconnue')).toBeInTheDocument();
     view.unmount();

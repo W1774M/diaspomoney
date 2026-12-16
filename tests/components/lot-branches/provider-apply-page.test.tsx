@@ -115,7 +115,8 @@ describe('Page de candidature prestataire', () => {
     fireEvent.click(screen.getByRole('button', { name: /Soumettre ma candidature/ }));
     expect(await screen.findByText('Soumission en cours...')).toBeInTheDocument();
     const postCall = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === 'POST');
-    const body = postCall?.[1] && (postCall[1] as RequestInit).body as FormData;
+    const body = (postCall?.[1] as RequestInit | undefined)?.body as FormData | undefined;
+    if (!body) throw new Error('POST attendu');
     expect(body.get('identity')).toBe(identity);
     expect(body.get('address')).toBe(address);
     expect(body.get('skills')).toBeNull();
@@ -148,7 +149,7 @@ describe('Page de candidature prestataire', () => {
 
     fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method !== 'POST') return jsonResponse({});
-      return { ok: false, json: async () => { throw new Error('json'); } } as Response;
+      return { ok: false, json: async () => { throw new Error('json'); } } as unknown as Response;
     });
     fireEvent.click(screen.getByRole('button', { name: /Soumettre ma candidature/ }));
     expect(await screen.findByText("La candidature n'a pas pu être envoyée")).toBeInTheDocument();

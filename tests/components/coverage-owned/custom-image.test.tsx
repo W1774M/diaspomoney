@@ -23,7 +23,11 @@ vi.mock('next/image', () => ({
   }) => {
     const src =
       typeof props.loader === 'function' && props.src
-        ? props.loader({ src: props.src, width: props.width ?? 100, quality: props.quality })
+        ? props.loader({
+            src: props.src,
+            width: props.width ?? 100,
+            ...(props.quality !== undefined ? { quality: props.quality } : {}),
+          })
         : props.src;
     return (
       <img

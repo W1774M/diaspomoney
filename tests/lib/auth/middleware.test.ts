@@ -77,14 +77,13 @@ describe('authenticateUser', () => {
       authenticateUser(request({ cookies: { 'next-auth.session-token': 'sess' } })),
     ).resolves.toBeNull();
 
-    const nodeEnv = process.env['NODE_ENV'];
-    process.env['NODE_ENV'] = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     delete process.env['NEXTAUTH_SECRET'];
     delete process.env['AUTH_SECRET'];
     await expect(
       authenticateUser(request({ cookies: { 'next-auth.session-token': 'sess' } })),
     ).resolves.toBeNull();
-    process.env['NODE_ENV'] = nodeEnv;
+    vi.unstubAllEnvs();
     process.env['NEXTAUTH_SECRET'] = 'test-secret-key-for-testing-only';
   });
 

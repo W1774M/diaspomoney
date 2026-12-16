@@ -82,7 +82,7 @@ describe("Détail d'un service", () => {
     expect(fetch).not.toHaveBeenCalled();
     invalid.unmount();
 
-    nav.params.id = undefined;
+    delete nav.params.id;
     render(<ServiceDetailPage />);
     expect(screen.getByText('Type de service invalide')).toBeInTheDocument();
   });
@@ -229,7 +229,7 @@ describe("Détail d'un service", () => {
       json: async () => {
         throw new Error('illisible');
       },
-    } as Response);
+    } as unknown as Response);
     const broken = render(<ServiceDetailPage />);
     await act(async () => {
       await Promise.resolve();

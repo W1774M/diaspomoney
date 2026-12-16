@@ -115,7 +115,7 @@ describe('POST /api/bookings/process-payment-with-card', () => {
       provider: { id: 'p1', name: 'Clinique' },
       requester: { firstName: 'Awa', lastName: 'Diop', email: 'awa@example.com', phone: '+221' },
       recipient: { firstName: 'Moussa', lastName: 'Diop', phone: '+221' },
-      ...(extra.appointment as object),
+      ...(extra['appointment'] as object),
     },
     paymentData: {
       amount: 50,
@@ -125,7 +125,7 @@ describe('POST /api/bookings/process-payment-with-card', () => {
       expiryDate: '12/2030',
       cvv: '123',
       cardholderName: 'Awa Diop',
-      ...(extra.paymentData as object),
+      ...(extra['paymentData'] as object),
     },
   });
 

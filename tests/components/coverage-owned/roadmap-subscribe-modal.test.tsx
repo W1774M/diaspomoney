@@ -101,7 +101,7 @@ describe('RoadmapSubscribeModal', () => {
     vi.mocked(fetch).mockImplementation(
       () =>
         new Promise(resolve => {
-          resoudre = resolve;
+          resoudre = resolve as (valeur: unknown) => void;
         }),
     );
     render(<RoadmapSubscribeModal isOpen onClose={onClose} />);

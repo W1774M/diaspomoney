@@ -1,7 +1,7 @@
 /**
  * URL publique : variable d'environnement, domaine de prod, en-têtes du proxy.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
 import { getPublicBaseUrl } from '@/lib/api/public-url';
@@ -29,7 +29,9 @@ function req(headers: Record<string, string> = {}, url = 'http://internal:3000/a
 
 describe('getPublicBaseUrl', () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     for (const key of KEYS) {
+      if (key === 'NODE_ENV') continue;
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
@@ -37,7 +39,7 @@ describe('getPublicBaseUrl', () => {
 
   it('préfère une URL configurée, même sans schéma', () => {
     for (const key of KEYS) saved[key] = process.env[key];
-    process.env['NODE_ENV'] = 'test';
+    vi.stubEnv('NODE_ENV', 'test');
     process.env['NEXTAUTH_URL'] = 'https://diaspomoney.fr/app';
     expect(getPublicBaseUrl(req())).toBe('https://diaspomoney.fr');
 
@@ -61,7 +63,7 @@ describe('getPublicBaseUrl', () => {
   it('en production dérive le domaine configuré, sinon les en-têtes forwarded', () => {
     for (const key of KEYS) saved[key] = process.env[key];
     for (const key of KEYS) delete process.env[key];
-    process.env['NODE_ENV'] = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     process.env['PROD_DOMAIN'] = 'diaspomoney.fr';
     expect(getPublicBaseUrl(req())).toBe('https://diaspomoney.fr');
 

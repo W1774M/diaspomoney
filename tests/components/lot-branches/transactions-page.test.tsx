@@ -11,6 +11,7 @@ const tx = vi.hoisted(() => ({
   error: null as string | null,
   refetch: vi.fn(),
   user: null as { id?: string } | null,
+  userId: undefined as string | undefined,
 }));
 
 vi.mock('@/hooks', () => ({

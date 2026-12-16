@@ -100,7 +100,7 @@ describe('Page des outils super-admin', () => {
     deuxieme.unmount();
 
     vi.mocked(fetch).mockImplementation(() =>
-      Promise.resolve({ ok: false, status: 502, json: async () => { throw new Error('illisible'); } } as Response),
+      Promise.resolve({ ok: false, status: 502, json: async () => { throw new Error('illisible'); } } as unknown as Response),
     );
     const troisieme = render(<SuperAdminOutilsPage />);
     expect(await screen.findByText('Erreur 502')).toBeInTheDocument();

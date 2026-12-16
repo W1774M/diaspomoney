@@ -86,7 +86,7 @@ describe('PopupRegisterForm', () => {
     vi.mocked(fetch).mockImplementation(
       () =>
         new Promise(resolve => {
-          resoudre = resolve;
+          resoudre = resolve as (valeur: unknown) => void;
         }),
     );
     const vue = render(<PopupRegisterForm onClose={onClose} onSuccess={onSuccess} />);

@@ -60,7 +60,7 @@ const state = vi.hoisted(() => ({
   openEditModal: vi.fn(),
   closeEditModal: vi.fn(),
   saveBooking: vi.fn(),
-  resend: vi.fn(() => Promise.resolve()),
+  resend: vi.fn((_bookingId: string) => Promise.resolve()),
   viewed: 'ok' as 'ok' | '404' | '500' | 'badjson' | 'reject',
   feedback: 'ok' as 'ok' | 'fail' | 'empty' | 'error' | 'string',
   summary: 'ok' as 'ok' | 'fail' | 'empty' | 'error' | 'string',
@@ -129,7 +129,7 @@ vi.mock('@/hooks/bookings/useBookingStepValidation', () => ({
   },
 }));
 vi.mock('@/hooks/bookings/useBookingResendPaymentLink', () => ({
-  resendPaymentLink: (...args: unknown[]) => state.resend(...args),
+  resendPaymentLink: (bookingId: string) => state.resend(bookingId),
 }));
 vi.mock('@/hooks/bookings/useBookingGeneratePaymentLink', () => ({
   useBookingGeneratePaymentLink: () => ({
@@ -317,32 +317,40 @@ beforeEach(() => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   vi.mocked(fetch).mockReset();
-  vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+  vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input);
     if (url.includes('mark-viewed')) {
       if (state.viewed === 'reject') throw new Error('réseau');
-      if (state.viewed === '404') return { ok: false, status: 404, json: async () => ({ error: 'absent' }) };
-      if (state.viewed === 'badjson') {
-        return { ok: false, status: 500, json: async () => { throw new Error('parse'); } };
+      if (state.viewed === '404') {
+        return { ok: false, status: 404, json: async () => ({ error: 'absent' }) } as unknown as Response;
       }
-      if (state.viewed === '500') return { ok: false, status: 500, json: async () => ({ error: 'boom' }) };
-      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      if (state.viewed === 'badjson') {
+        return { ok: false, status: 500, json: async () => { throw new Error('parse'); } } as unknown as Response;
+      }
+      if (state.viewed === '500') {
+        return { ok: false, status: 500, json: async () => ({ error: 'boom' }) } as unknown as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) } as unknown as Response;
     }
     if (url.includes('request-feedback')) {
       if (state.feedback === 'error') throw new Error('mail');
       if (state.feedback === 'string') throw 'panne';
-      if (state.feedback === 'fail') return { ok: false, json: async () => ({ error: 'refus' }) };
-      if (state.feedback === 'empty') return { ok: false, json: async () => ({}) };
-      return { ok: true, json: async () => ({ ok: true }) };
+      if (state.feedback === 'fail') return { ok: false, json: async () => ({ error: 'refus' }) } as unknown as Response;
+      if (state.feedback === 'empty') return { ok: false, json: async () => ({}) } as unknown as Response;
+      return { ok: true, json: async () => ({ ok: true }) } as unknown as Response;
     }
     if (url.includes('download-summary')) {
       if (state.summary === 'error') throw new Error('pdf cassé');
       if (state.summary === 'string') throw 'boom';
-      if (state.summary === 'fail') return { ok: false, json: async () => ({ error: 'pdf' }) };
-      if (state.summary === 'empty') return { ok: false, json: async () => ({}) };
-      return { ok: true, blob: async () => new Blob(['%PDF']), json: async () => ({}) };
+      if (state.summary === 'fail') return { ok: false, json: async () => ({ error: 'pdf' }) } as unknown as Response;
+      if (state.summary === 'empty') return { ok: false, json: async () => ({}) } as unknown as Response;
+      return {
+        ok: true,
+        blob: async () => new Blob(['%PDF']),
+        json: async () => ({}),
+      } as unknown as Response;
     }
-    return { ok: true, json: async () => ({}) };
+    return { ok: true, json: async () => ({}) } as unknown as Response;
   });
 });
 

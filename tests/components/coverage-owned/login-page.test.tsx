@@ -33,7 +33,14 @@ vi.mock('next/link', () => ({
 
 vi.mock('next/image', () => ({
   default: (props: { alt?: string; src?: string; loader?: (args: { src: string; width?: number; quality?: number }) => string; width?: number; quality?: number }) => {
-    const src = props.loader && props.src ? props.loader({ src: props.src, width: props.width, quality: props.quality }) : props.src;
+    const src =
+      props.loader && props.src
+        ? props.loader({
+            src: props.src,
+            ...(props.width !== undefined ? { width: props.width } : {}),
+            ...(props.quality !== undefined ? { quality: props.quality } : {}),
+          })
+        : props.src;
     return <img alt={props.alt ?? ''} src={src} />;
   },
 }));

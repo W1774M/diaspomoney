@@ -109,10 +109,10 @@ vi.mock('@/components/users/UsersTableModern', () => ({
     <div>
       {loading ? <p>Chargement du tableau</p> : null}
       {users.map((user) => {
-        const id = String(user._id || user.id || user.email);
+        const id = String(user['_id'] || user['id'] || user['email']);
         return (
           <div key={id}>
-            <span>{String(user.email || id)}</span>
+            <span>{String(user['email'] || id)}</span>
             <button type="button" onClick={() => onView(id)}>Voir {id}</button>
             <button type="button" onClick={() => onEdit(id)}>Modifier {id}</button>
             <button type="button" onClick={() => onDelete(id)}>Supprimer {id}</button>

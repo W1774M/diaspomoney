@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { auth, path, hooks } = vi.hoisted(() => ({
   auth: {
     user: null as Record<string, unknown> | null,
-    isProvider: () => false,
-    isCustomer: () => false,
-    isCSM: () => false,
-    isAdmin: () => false,
+    isProvider: (() => false) as () => boolean,
+    isCustomer: (() => false) as () => boolean,
+    isCSM: (() => false) as () => boolean,
+    isAdmin: (() => false) as () => boolean,
   },
   path: { current: '/' },
   hooks: {

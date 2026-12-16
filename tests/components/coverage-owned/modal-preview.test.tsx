@@ -148,7 +148,7 @@ describe('ModalPreview', () => {
       json: async () => {
         throw new Error('json illisible');
       },
-    } as Response);
+    } as unknown as Response);
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer le paiement' }));
     await waitFor(() => expect(paiement.sendPaymentError).toHaveBeenCalledTimes(2));
 

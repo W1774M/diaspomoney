@@ -21,7 +21,9 @@ const state = vi.hoisted(() => ({
   user: { id: 'admin-1' } as { id?: string },
   customers: [] as Array<{ id: string; label: string }>,
   providers: [] as Array<{ id: string; label: string }>,
-  updateInvoice: vi.fn(() => Promise.resolve({ id: 'inv-1' })),
+  updateInvoice: vi.fn<(id: string, payload: Record<string, unknown>) => Promise<{ id: string }>>(
+    () => Promise.resolve({ id: 'inv-1' }),
+  ),
   seenId: null as string | null,
 }));
 
@@ -183,19 +185,23 @@ describe("Édition d'une facture", () => {
     });
 
     expect(state.updateInvoice).toHaveBeenCalledTimes(1);
-    const payload = state.updateInvoice.mock.calls[0]![1] as Record<string, unknown>;
-    expect(state.updateInvoice.mock.calls[0]![0]).toBe('inv-1');
-    expect(payload.invoiceNumber).toBe('FACT-9');
-    expect(payload.customerId).toBe('c2');
-    expect(payload.providerId).toBeUndefined();
-    expect(payload.currency).toBe('USD');
-    expect(payload.status).toBe('CANCELLED');
-    expect(payload.notes).toBe('Note interne');
-    expect(payload.userId).toBe('admin-1');
-    expect(payload.issueDate).toBeInstanceOf(Date);
-    expect(payload.dueDate).toBeUndefined();
-    expect(payload.paidDate).toBeUndefined();
-    expect(payload.amount).toBe(30);
+    expect(state.updateInvoice).toHaveBeenCalledWith(
+      'inv-1',
+      expect.objectContaining({
+        invoiceNumber: 'FACT-9',
+        customerId: 'c2',
+        currency: 'USD',
+        status: 'CANCELLED',
+        notes: 'Note interne',
+        userId: 'admin-1',
+        amount: 30,
+      }),
+    );
+    const payload = state.updateInvoice.mock.calls[0]![1];
+    expect(payload['providerId']).toBeUndefined();
+    expect(payload['issueDate']).toBeInstanceOf(Date);
+    expect(payload['dueDate']).toBeUndefined();
+    expect(payload['paidDate']).toBeUndefined();
     expect(nav.router.push).toHaveBeenCalledWith('/dashboard/invoices/inv-1');
   });
 

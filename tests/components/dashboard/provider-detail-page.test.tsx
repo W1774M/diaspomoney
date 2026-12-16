@@ -118,7 +118,7 @@ describe("Détail d'un prestataire", () => {
       json: async () => {
         throw new Error('json cassé');
       },
-    } as Response);
+    } as unknown as Response);
     const broken = render(<ProviderDetailPage />);
     expect(await screen.findByText('json cassé')).toBeInTheDocument();
     broken.unmount();
@@ -129,7 +129,7 @@ describe("Détail d'un prestataire", () => {
       json: async () => {
         throw 'cassé';
       },
-    } as Response);
+    } as unknown as Response);
     render(<ProviderDetailPage />);
     expect(await screen.findByText('Erreur inconnue')).toBeInTheDocument();
   });

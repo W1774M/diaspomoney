@@ -90,7 +90,7 @@ describe("Avis sur une prestation", () => {
       json: async () => {
         throw new Error('illisible');
       },
-    } as Response);
+    } as unknown as Response);
     const broken = render(<FeedbackPage />);
     expect(await screen.findByText('illisible')).toBeInTheDocument();
     broken.unmount();
@@ -188,7 +188,7 @@ describe("Avis sur une prestation", () => {
     });
     partial.unmount();
 
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') return response({}, false);
       return response({ booking: richBooking });
     });
@@ -199,7 +199,7 @@ describe("Avis sur une prestation", () => {
     expect(await screen.findByText('Erreur lors de la soumission du feedback')).toBeInTheDocument();
     fallback.unmount();
 
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') throw new Error('coupure');
       return response({ booking: richBooking });
     });
@@ -210,7 +210,7 @@ describe("Avis sur une prestation", () => {
     expect(await screen.findByText('coupure')).toBeInTheDocument();
     rejected.unmount();
 
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') throw 'panne';
       return response({ booking: richBooking });
     });

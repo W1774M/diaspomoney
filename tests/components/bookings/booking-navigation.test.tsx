@@ -38,7 +38,7 @@ describe('BookingNavigation', () => {
   });
 
   it('filtre la liste et ouvre une réservation', () => {
-    bookings.current[1]!.createdAt = '2026-03-01T00:00:00.000Z';
+    bookings.current[1]!['createdAt'] = '2026-03-01T00:00:00.000Z';
     render(<BookingNavigation currentBookingId="b1" />);
     fireEvent.click(screen.getByRole('button', { name: /R-1/ }));
     fireEvent.change(screen.getByPlaceholderText(/Rechercher/), { target: { value: 'R-2' } });

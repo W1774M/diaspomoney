@@ -106,7 +106,7 @@ describe('Page des pièces jointes', () => {
   });
 
   it('filtre, télécharge et supprime', async () => {
-    vi.mocked(fetch).mockImplementation((entree, init) => {
+    vi.mocked(fetch).mockImplementation((_entree, init) => {
       if (init?.method === 'DELETE') return reponse({ success: true });
       return reponse({ success: true, attachments: pieces });
     });
@@ -138,7 +138,7 @@ describe('Page des pièces jointes', () => {
   });
 
   it('signale un échec de suppression', async () => {
-    vi.mocked(fetch).mockImplementation((entree, init) => {
+    vi.mocked(fetch).mockImplementation((_entree, init) => {
       if (init?.method === 'DELETE') return reponse({ success: false });
       return reponse({ success: true, attachments: pieces });
     });
@@ -147,7 +147,7 @@ describe('Page des pièces jointes', () => {
     fireEvent.click(screen.getAllByTitle('Supprimer')[0]!);
     await waitFor(() => expect(notifications.addError).toHaveBeenCalledWith('Erreur lors de la suppression'));
 
-    vi.mocked(fetch).mockImplementation((entree, init) => {
+    vi.mocked(fetch).mockImplementation((_entree, init) => {
       if (init?.method === 'DELETE') return Promise.reject(new Error('coupure'));
       return reponse({ success: true, attachments: pieces });
     });

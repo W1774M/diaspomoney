@@ -82,13 +82,13 @@ vi.mock('@/components/beneficiaries/BeneficiariesTable', () => ({
       {loading ? <p>Chargement des bénéficiaires</p> : null}
       {error ? <p>{error}</p> : null}
       {beneficiaries.map((beneficiary) => (
-        <div key={String(beneficiary._id || beneficiary.id || beneficiary.firstName)}>
-          <span>{String(beneficiary.firstName)}</span>
+        <div key={String(beneficiary['_id'] || beneficiary['id'] || beneficiary['firstName'])}>
+          <span>{String(beneficiary['firstName'])}</span>
           <button type="button" onClick={() => onEdit(beneficiary)}>
-            Modifier {String(beneficiary.firstName)}
+            Modifier {String(beneficiary['firstName'])}
           </button>
-          <button type="button" onClick={() => onDelete(String(beneficiary._id || beneficiary.id || ''))}>
-            Supprimer {String(beneficiary.firstName)}
+          <button type="button" onClick={() => onDelete(String(beneficiary['_id'] || beneficiary['id'] || ''))}>
+            Supprimer {String(beneficiary['firstName'])}
           </button>
         </div>
       ))}
@@ -189,7 +189,7 @@ describe('Page des bénéficiaires', () => {
     ];
     let resolveCreate: (value: unknown) => void = () => {};
     state.create.mockImplementation(() => new Promise((resolve) => {
-      resolveCreate = resolve;
+      resolveCreate = resolve as (value: unknown) => void;
     }));
     render(<BeneficiariesPage />);
 
@@ -249,7 +249,7 @@ describe('Page des bénéficiaires', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Modifier Awa' }));
     expect(screen.getByText('édition Awa')).toBeInTheDocument();
     state.payload = { firstName: 'Awa', lastName: 'Diop', relationship: 'PARENT', location: fullLocation };
-    state.update.mockResolvedValueOnce(null);
+    state.update.mockResolvedValueOnce(undefined as unknown as { id: string });
     fireEvent.click(screen.getByRole('button', { name: 'Valider le formulaire' }));
     await waitFor(() => expect(state.update).toHaveBeenCalledWith('b1', state.payload));
     expect(screen.getByText('édition Awa')).toBeInTheDocument();

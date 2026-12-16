@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { auth } from '@/auth';
 import { userService } from '@/services/user/user.service';
+import { UserRole, UserStatus } from '@/lib/types';
 
 const db = () =>
   ((globalThis as any).__DIASPOMONEY_TEST_MONGO__ as MongoClient).db(process.env['MONGODB_DB']);
@@ -169,7 +170,10 @@ describe('userService — branches', () => {
     expect(minimal?.status).toBeUndefined();
     expect(minimal?.createdAt).toBeUndefined();
 
-    const providers = await userService.getUsers({ roles: ['PROVIDER'], status: 'ACTIVE' });
+    const providers = await userService.getUsers({
+      roles: [UserRole.PROVIDER],
+      status: [UserStatus.ACTIVE],
+    });
     expect(providers.data.every((user) => user.roles?.includes('PROVIDER'))).toBe(true);
     expect(providers.data.every((user) => user.status === 'ACTIVE')).toBe(true);
     expect(providers.limit).toBe(50);

@@ -1,7 +1,7 @@
 /**
  * Modale de paiement : validation de carte et navigation.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,7 +51,7 @@ function Harnais({
       <ModalPayment
         appointment={{ ...rendezVous, time } as never}
         paymentData={paymentData}
-        setPaymentData={setPaymentData}
+        setPaymentData={setPaymentData as never}
         setModalOpen={setOuvert}
         setSteps={setEtape}
       />

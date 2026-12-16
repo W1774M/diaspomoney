@@ -16,7 +16,7 @@ const inv = vi.hoisted(() => ({
   customers: [] as Array<{ id: string; label: string }>,
   providers: [] as Array<{ id: string; label: string }>,
   created: { _id: 'inv-1' } as { _id: string } | null,
-  create: vi.fn(async () => inv.created),
+  create: vi.fn(async (_payload: Record<string, unknown>) => inv.created),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -109,8 +109,9 @@ describe('Page nouvelle facture', () => {
       notes: 'Merci',
       items: [expect.objectContaining({ description: 'Radio', quantity: 1, unitPrice: 5, total: 5 })],
     }));
-    expect(inv.create.mock.calls[0]?.[0].issueDate).toBeInstanceOf(Date);
-    expect(inv.create.mock.calls[0]?.[0].dueDate).toBeInstanceOf(Date);
+    const firstPayload = inv.create.mock.calls[0]![0];
+    expect(firstPayload['issueDate']).toBeInstanceOf(Date);
+    expect(firstPayload['dueDate']).toBeInstanceOf(Date);
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/dashboard/invoices/inv-1'));
 
     fireEvent.change(screen.getByLabelText('Numéro de facture'), { target: { value: '' } });
@@ -121,12 +122,12 @@ describe('Page nouvelle facture', () => {
     inv.created = null;
     submit();
     await waitFor(() => expect(inv.create).toHaveBeenCalledTimes(2));
-    const payload = inv.create.mock.calls[1]?.[0];
-    expect(payload.invoiceNumber).toBeUndefined();
-    expect(payload.providerId).toBeUndefined();
-    expect(payload.notes).toBeUndefined();
-    expect(payload.issueDate).toBeUndefined();
-    expect(payload.dueDate).toBeUndefined();
+    const payload = inv.create.mock.calls[1]![0];
+    expect(payload['invoiceNumber']).toBeUndefined();
+    expect(payload['providerId']).toBeUndefined();
+    expect(payload['notes']).toBeUndefined();
+    expect(payload['issueDate']).toBeUndefined();
+    expect(payload['dueDate']).toBeUndefined();
     expect(nav.router.push).toHaveBeenCalledTimes(1);
   });
 });

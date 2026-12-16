@@ -87,7 +87,7 @@ describe('UserCard', () => {
 
     rerender(
       <UserCard
-        user={{ id: 'u-3', email: 'sans-nom@example.com' }}
+        user={{ _id: 'u-3', id: 'u-3', email: 'sans-nom@example.com' }}
         {...props}
       />,
     );
