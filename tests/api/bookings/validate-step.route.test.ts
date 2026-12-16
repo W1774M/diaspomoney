@@ -77,4 +77,68 @@ describe('POST /api/bookings/[id]/validate-step', () => {
     expect(body.success).toBe(true);
     expect(validateStep).toHaveBeenCalledWith(ID, 2, 'admin-1');
   });
+
+  it('accepte un super admin, refuse un id invalide et des paramètres illisibles', async () => {
+    mockAuth.mockResolvedValueOnce({ user: { id: 'root', roles: [ROLES.SUPERADMIN] } });
+    expect((await post({ step: 1 })).status).toBe(200);
+
+    mockAuth.mockResolvedValueOnce({ user: { id: 'admin-1' } });
+    expect((await post({ step: 1 })).status).toBe(403);
+
+    expect((await post({ step: 1 }, 'pas-un-id')).status).toBe(400);
+
+    const broken = await POST(
+      new NextRequest(`http://localhost/api/bookings/${ID}/validate-step`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step: 1 }),
+      }),
+      { params: Promise.reject(new Error('params')) },
+    );
+    expect(broken.status).toBe(400);
+  });
+
+  it('traduit les erreurs métier, Stripe et inconnues', async () => {
+    const { ExpectedDomainError } = await import('@/lib/errors/expected-domain-error');
+    validateStep.mockRejectedValueOnce(new ExpectedDomainError('Réservation non trouvée'));
+    expect((await post({ step: 1 })).status).toBe(404);
+
+    for (const message of [
+      'Réservation non trouvée',
+      'ne peut pas être validée',
+      'étape déjà passée',
+      'ne peut valider que l’étape suivante',
+      'Impossible de valider cette étape',
+    ]) {
+      validateStep.mockRejectedValueOnce(new Error(message));
+      const status = message === 'Réservation non trouvée' ? 404 : 400;
+      expect((await post({ step: 1 })).status).toBe(status);
+    }
+
+    vi.stubEnv('NODE_ENV', 'development');
+    validateStep.mockRejectedValueOnce(new Error('Stripe refusé'));
+    const stripe = await post({ step: 4 });
+    expect(stripe.status).toBe(500);
+    expect((await stripe.json()).details).toBe('Stripe refusé');
+
+    vi.stubEnv('NODE_ENV', 'production');
+    validateStep.mockRejectedValueOnce(new Error('STRIPE_SECRET_KEY manquante'));
+    const hidden = await post({ step: 4 });
+    expect(hidden.status).toBe(500);
+    expect((await hidden.json()).details).toBeUndefined();
+
+    validateStep.mockRejectedValueOnce('panne texte');
+    expect((await post({ step: 1 })).status).toBe(500);
+
+    validateStep.mockRejectedValueOnce({ error: 'objet', code: 'E1', name: 'Boom' });
+    expect((await post({ step: 1 })).status).toBe(500);
+
+    validateStep.mockRejectedValueOnce({ step: 2 });
+    expect((await post({ step: 1 })).status).toBe(500);
+
+    const empty = new Error('');
+    validateStep.mockRejectedValueOnce(empty);
+    expect((await post({ step: 1 })).status).toBe(500);
+    vi.unstubAllEnvs();
+  });
 });
