@@ -58,17 +58,23 @@ describe('Page des outils super-admin', () => {
   });
 
   it('affiche le chargement puis les outils par catégorie', async () => {
-    let resoudre: (valeur: Response) => void = () => undefined;
+    const enAttente: Array<(valeur: Response) => void> = [];
+    let prete: Response | undefined;
     vi.mocked(fetch).mockImplementation(
       () =>
         new Promise(resolve => {
-          resoudre = resolve;
+          if (prete) {
+            resolve(prete);
+            return;
+          }
+          enAttente.push(resolve);
         }),
     );
     render(<SuperAdminOutilsPage />);
     expect(screen.getByText('Chargement…')).toBeInTheDocument();
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    resoudre(await reponse({ tools: outils }));
+    await waitFor(() => expect(enAttente.length).toBeGreaterThan(0));
+    prete = await reponse({ tools: outils });
+    enAttente.splice(0).forEach(resolve => resolve(prete as Response));
 
     expect(await screen.findByRole('heading', { name: 'Infrastructure & base de données' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Monitoring' })).toBeInTheDocument();
