@@ -1,6 +1,6 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SimplifiedRegisterForm } from './SimplifiedRegisterForm';
 import Link from 'next/link';
 import { useNotificationManager } from '@/components/ui/Notification';
@@ -15,6 +15,7 @@ export function RegisterForm() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [showOptionalFields, setShowOptionalFields] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -32,25 +33,41 @@ export function RegisterForm() {
   // Gérer l'hydratation et les searchParams de manière sûre
   useEffect(() => {
     setIsMounted(true);
-    
-    // Récupérer les paramètres OAuth après le montage pour éviter les problèmes d'hydratation
-    if (searchParams) {
-      const oauthEmail = searchParams.get('email') || '';
-      const oauthName = searchParams.get('name') || '';
-      
-      if (oauthEmail) {
-        setFormData(prev => ({ ...prev, email: oauthEmail }));
+
+    // Récupérer les paramètres OAuth après le montage pour éviter les problèmes d'hydratation.
+    // Ne pas réécrire le state si les valeurs sont déjà là : useSearchParams peut changer
+    // d'identité sans changer de contenu, et un nouvel objet relancerait l'effet en boucle.
+    if (!searchParams) return;
+    const oauthEmail = searchParams.get('email') || '';
+    const oauthName = searchParams.get('name') || '';
+    if (!oauthEmail && !oauthName) return;
+
+    const nameParts = oauthName.split(' ');
+    const nextFirst = nameParts[0] || '';
+    const nextLast = nameParts.slice(1).join(' ') || '';
+
+    setFormData(prev => {
+      const email = oauthEmail || prev.email;
+      const firstName = oauthName ? nextFirst : prev.firstName;
+      const lastName = oauthName ? nextLast : prev.lastName;
+      if (
+        prev.email === email &&
+        prev.firstName === firstName &&
+        prev.lastName === lastName
+      ) {
+        return prev;
       }
-      if (oauthName) {
-        const nameParts = oauthName.split(' ');
-        setFormData(prev => ({
-          ...prev,
-          firstName: nameParts[0] || '',
-          lastName: nameParts.slice(1).join(' ') || '',
-        }));
-      }
-    }
+      return { ...prev, email, firstName, lastName };
+    });
   }, [searchParams]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   // Récupérer les valeurs OAuth de manière sûre
   const oauthProvider = isMounted ? (searchParams?.get('oauth') || '') : '';
@@ -121,7 +138,7 @@ export function RegisterForm() {
           6000,
         );
         // Rediriger automatiquement après 2 secondes
-        setTimeout(() => {
+        redirectTimerRef.current = setTimeout(() => {
           router.push('/dashboard');
         }, 2000);
       } else {
