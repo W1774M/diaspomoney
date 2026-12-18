@@ -235,4 +235,31 @@ describe('StripeCheckout — branches restantes', () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('pi_ok'));
     expect(screen.getByText('Paiement confirmé')).toBeInTheDocument();
   });
+
+  it('ignore un intent déjà confirmé dans un autre état et affiche une erreur post-secret', async () => {
+    const { onSuccess, onError } = await renderReady();
+    stripeState.stripe!.confirmPayment.mockResolvedValue({
+      error: {
+        type: 'invalid_request_error',
+        code: 'payment_intent_unexpected_state',
+        message: '',
+        payment_intent: 'pi_str',
+      },
+    });
+    stripeState.stripe!.retrievePaymentIntent.mockResolvedValue({
+      paymentIntent: { status: 'requires_payment_method' },
+    });
+    await pay();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith('Le paiement a échoué');
+  });
+
+  it('n’affiche pas le bandeau d’erreur tant que le secret existe sans erreur locale', async () => {
+    const StripeCheckout = await load();
+    render(
+      <StripeCheckout amountInMinorUnit={4250} metadata={metadata} onSuccess={vi.fn()} />,
+    );
+    await screen.findByRole('button', { name: 'Formulaire carte prêt' });
+    expect(screen.queryByText('Erreur de paiement')).not.toBeInTheDocument();
+  });
 });

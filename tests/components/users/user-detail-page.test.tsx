@@ -4,7 +4,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { state, notes } = vi.hoisted(() => ({
+const { state, notes, params } = vi.hoisted(() => ({
   state: {
     user: null as Record<string, unknown> | null,
     loading: false,
@@ -12,10 +12,11 @@ const { state, notes } = vi.hoisted(() => ({
     fetchUser: vi.fn(),
   },
   notes: { addSuccess: vi.fn(), addError: vi.fn() },
+  params: { id: 'u1' as string | undefined },
 }));
 
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ id: 'u1' }),
+  useParams: () => params,
   usePathname: () => '/dashboard/users/u1',
 }));
 vi.mock('@/hooks', () => ({
@@ -25,7 +26,11 @@ vi.mock('@/components/ui/Notification', () => ({
   useNotificationManager: () => notes,
 }));
 vi.mock('@/components/support/SupportPanel', () => ({
-  SupportPanel: () => <div>support</div>,
+  SupportPanel: ({ onChanged }: { onChanged?: () => void }) => (
+    <button type="button" onClick={() => onChanged?.()}>
+      support
+    </button>
+  ),
 }));
 vi.mock('@/components/auth', () => ({
   AuthorizedRoute: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -85,6 +90,7 @@ describe('UserDetailPage', () => {
     state.fetchUser.mockReset();
     notes.addSuccess.mockReset();
     notes.addError.mockReset();
+    params.id = 'u1';
     vi.stubGlobal('fetch', vi.fn());
   });
 
@@ -197,6 +203,64 @@ describe('UserDetailPage', () => {
     await waitFor(() =>
       expect(notes.addError).toHaveBeenCalledWith(
         "Erreur lors de l'envoi du lien d'activation. Veuillez réessayer.",
+        8000,
+      ),
+    );
+  });
+
+  it('affiche utilisateur introuvable, spécialités provider-only et langue par défaut', () => {
+    state.error = null;
+    state.user = null;
+    const { unmount } = render(<UserDetailPage />);
+    expect(screen.getByText('Utilisateur non trouvé')).toBeInTheDocument();
+    unmount();
+
+    state.user = {
+      ...institution,
+      specialties: undefined,
+      recommended: false,
+      preferences: {},
+      providerInfo: {
+        type: 'INSTITUTION',
+        category: 'HEALTH',
+        recommended: true,
+        specialties: ['ORL'],
+        institution: { legalName: 'Soleil SA' },
+      },
+    };
+    render(<UserDetailPage />);
+    expect(screen.getByText('ORL')).toBeInTheDocument();
+    expect(screen.getByText('Oui')).toBeInTheDocument();
+    expect(screen.getByText('Français')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'support' }));
+    expect(state.fetchUser).toHaveBeenCalledWith('u1');
+  });
+
+  it('n’appelle pas fetch sans id et ignore le renvoi si l’id disparaît', async () => {
+    state.fetchUser.mockClear();
+    params.id = undefined;
+    const { unmount } = render(<UserDetailPage />);
+    expect(state.fetchUser).not.toHaveBeenCalled();
+    unmount();
+
+    params.id = 'u1';
+    state.user = { ...institution, status: 'PENDING', csmProposal: undefined };
+    const { rerender } = render(<UserDetailPage />);
+    params.id = '';
+    rerender(<UserDetailPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Renvoyer le lien/ }));
+    expect(fetch).not.toHaveBeenCalled();
+
+    params.id = 'u1';
+    rerender(<UserDetailPage />);
+    vi.mocked(fetch).mockResolvedValue({
+      ok: false,
+      json: async () => ({}),
+    } as Response);
+    fireEvent.click(screen.getByRole('button', { name: /Renvoyer le lien/ }));
+    await waitFor(() =>
+      expect(notes.addError).toHaveBeenCalledWith(
+        "Erreur lors de l'envoi du lien d'activation",
         8000,
       ),
     );

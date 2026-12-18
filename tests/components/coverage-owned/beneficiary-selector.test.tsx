@@ -160,4 +160,27 @@ describe('BeneficiarySelector', () => {
     fireEvent.submit(screen.getByLabelText(/Nom complet/).closest('form')!);
     await waitFor(() => expect(onAddNew).toHaveBeenCalledWith({ name: 'Sans id' }));
   });
+
+  it('crée avec champs vides, relation inconnue, sans onAddNew ni form DOM', async () => {
+    const onSelectionChange = vi.fn();
+    api.createBeneficiary.mockResolvedValueOnce({ id: 'b-empty' });
+    const querySpy = vi.spyOn(document, 'querySelector').mockReturnValue(null);
+    render(
+      <BeneficiarySelector selectedBeneficiaries={[]} onSelectionChange={onSelectionChange} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un nouveau' }));
+    fireEvent.submit(screen.getByLabelText(/Nom complet/).closest('form')!);
+    await waitFor(() => expect(api.createBeneficiary).toHaveBeenCalled());
+    expect(api.createBeneficiary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: '',
+        lastName: '',
+        relationship: 'OTHER',
+        location: { address: '', city: '', country: '' },
+      }),
+    );
+    expect(onSelectionChange).toHaveBeenCalledWith(['b-empty']);
+    querySpy.mockRestore();
+  });
 });

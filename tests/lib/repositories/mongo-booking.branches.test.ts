@@ -291,4 +291,62 @@ describe('MongoBookingRepository — branches', () => {
     await expect(repo.findByRequester('req')).rejects.toBe(dbError);
     expect(captureException).toHaveBeenCalled();
   });
+
+  it('couvre agrégats vides, destinataires partiels et filtres déjà présents', async () => {
+    aggregates.push([], [bookingDoc()]);
+    const emptyCount = await repo.findWithPagination({}, { limit: 2, page: 1, sort: { 'metadata.totalAmount': 1 } });
+    expect(emptyCount.total).toBe(0);
+
+    aggregates.push([{ total: null }], [bookingDoc()]);
+    const nullTotal = await repo.findWithPagination({}, { limit: 2, page: 1, sort: { 'metadata.totalAmount': -1 } });
+    expect(nullTotal.total).toBe(0);
+
+    readDoc = bookingDoc({
+      recipient: { firstName: null, lastName: undefined, phone: null },
+      beneficiary: { firstName: null, lastName: null, phone: undefined },
+    });
+    const mapped = await repo.findById(OID);
+    expect(mapped?.recipient).toEqual({ firstName: '', lastName: '', phone: '' });
+    expect(mapped?.beneficiary).toEqual({ firstName: '', lastName: '', phone: '' });
+    expect(mapped?.beneficiary).not.toHaveProperty('email');
+
+    toArray.mockResolvedValue([bookingDoc()]);
+    countDocuments.mockResolvedValue(1);
+    await repo.findBookingsWithFilters(
+      { status: 'PENDING', 'metadata.note': 'vip', ghost: undefined } as BookingFilters,
+      { limit: 0, page: 1 },
+    );
+    await repo.findBookingsWithFilters({ dateTo: new Date('2026-02-01T00:00:00Z') });
+  });
+
+  it('tri vide, filtre paiement déjà présent et email bénéficiaire', async () => {
+    toArray.mockResolvedValue([bookingDoc()]);
+    countDocuments.mockResolvedValue(1);
+
+    // sort: {} → Object.keys vide → repli createdAt:-1
+    await repo.findBookingsWithFilters({}, { limit: 5, page: 1, sort: {} });
+    expect(find).toHaveBeenCalled();
+
+    // byPaymentStatus pose metadata.paymentStatus ; la clé dupliquée saute le where
+    await repo.findBookingsWithFilters({
+      paymentStatus: 'paid',
+      'metadata.paymentStatus': 'paid',
+    } as BookingFilters);
+
+    readDoc = bookingDoc({
+      recipient: { firstName: 'Ada', lastName: 'Lovelace', phone: '01' },
+      beneficiary: {
+        firstName: 'Charles',
+        lastName: 'Babbage',
+        phone: '02',
+        email: 'charles@engine.test',
+      },
+    });
+    const withEmail = await repo.findById(OID);
+    expect(withEmail?.recipient).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace', phone: '01' });
+    expect(withEmail?.beneficiary).toMatchObject({
+      firstName: 'Charles',
+      email: 'charles@engine.test',
+    });
+  });
 });

@@ -123,4 +123,86 @@ describe('useBookingEdit — branches', () => {
     await act(() => result.current.saveBooking());
     expect(h.addError).toHaveBeenCalledWith('Erreur lors de la mise à jour : Erreur inconnue');
   });
+
+  it('ignore un prix non numérique et recalcule sans options ni basePrice texte', async () => {
+    const odd = setup({ id: 'b1', metadata: { servicePrice: { brut: 1 } } });
+    expect(odd.result.current.editData.servicePrice).toBeUndefined();
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      json({
+        success: true,
+        valid: true,
+        code: { label: 'ZERO', percentage: 0 },
+        discount: {},
+      }),
+    );
+    const { result } = setup({
+      id: 'b1',
+      metadata: { basePrice: '25', clientFirstName: 'Awa' },
+    });
+    await act(() => result.current.validatePromotionCode('ZERO'));
+    act(() => {
+      const { servicePrice: _p, additionalOptions: _o, ...reste } = result.current.editData;
+      result.current.setEditData(reste);
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(json({ success: true }));
+    await act(() => result.current.saveBooking());
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+    expect(body.metadata.discountAmount).toBe(0);
+    expect(body.metadata.basePrice).toBe(25);
+    expect(body.metadata.totalAmount).toBe(25);
+  });
+
+  it('recalcule sans promo avec basePrice texte et sans options', async () => {
+    const { result } = setup({
+      id: 'b1',
+      metadata: { basePrice: '40', promotionCode: 'OLD', discountAmount: 5 },
+    });
+    act(() => {
+      const { servicePrice: _p, additionalOptions: _o, promotionCode: _c, ...reste } =
+        result.current.editData;
+      result.current.setEditData(reste);
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(json({ success: true }));
+    await act(() => result.current.saveBooking());
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+    expect(body.metadata.totalAmount).toBe(40);
+    expect(body.metadata).not.toHaveProperty('promotionCode');
+  });
+
+  it('applique une promo avec basePrice texte et options absentes', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      json({
+        success: true,
+        valid: true,
+        code: { label: 'TXT', percentage: 10 },
+        discount: { amount: 4 },
+      }),
+    );
+    const { result } = setup({
+      id: 'b1',
+      metadata: { basePrice: '40' },
+    });
+    await act(() => result.current.validatePromotionCode('TXT'));
+    act(() => {
+      const { servicePrice: _p, additionalOptions: _o, ...reste } = result.current.editData;
+      result.current.setEditData(reste);
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(json({ success: true }));
+    await act(() => result.current.saveBooking());
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+    expect(body.metadata).toMatchObject({
+      promotionCode: 'TXT',
+      discountAmount: 4,
+      basePrice: 40,
+      totalAmount: 36,
+    });
+  });
+
+  it('accepte une réservation sans objet metadata à l’enregistrement', async () => {
+    const { result } = setup({ id: 'b1' });
+    vi.mocked(fetch).mockResolvedValueOnce(json({ success: true }));
+    await act(() => result.current.saveBooking());
+    expect(h.addSuccess).toHaveBeenCalled();
+  });
 });
