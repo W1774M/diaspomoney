@@ -29,8 +29,8 @@ vi.mock('@/hooks/api/useProvidersOptimized', () => ({
     providers: catalogue.providers,
     loading: catalogue.loading,
     error: catalogue.error,
-    total: catalogue.providers.length,
-    hasResults: catalogue.providers.length > 0,
+    total: catalogue.providers?.length ?? 0,
+    hasResults: (catalogue.providers?.length ?? 0) > 0,
     refetch: catalogue.refetch,
   }),
 }));
@@ -199,5 +199,23 @@ describe('ServicesPage', () => {
     render(<ServicesPage />);
     expect(await screen.findByText(/1 prestataire trouvé/)).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('nomme EDU et IMMO dans l’état vide', async () => {
+    nav.searchParams.set('t', 'edu');
+    const { unmount } = render(<ServicesPage />);
+    expect(await screen.findByText(/Aucun prestataire trouvé dans la catégorie/)).toBeInTheDocument();
+    expect(screen.getByText('Éducation')).toBeInTheDocument();
+    unmount();
+
+    nav.searchParams.set('t', 'immo');
+    render(<ServicesPage />);
+    expect(await screen.findByText(/Aucun prestataire trouvé dans la catégorie/)).toBeInTheDocument();
+    expect(screen.getByText('Immobilier')).toBeInTheDocument();
+  });
+
+  it('protège les agrégats si providers est null (puis plante au rendu)', () => {
+    catalogue.providers = null as unknown as typeof catalogue.providers;
+    expect(() => render(<ServicesPage />)).toThrow(/length/);
   });
 });

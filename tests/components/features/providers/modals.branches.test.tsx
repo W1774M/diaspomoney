@@ -2,6 +2,7 @@
  * Ancienne modale de réservation : créneaux, téléphone et retour d'étape.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { addError } = vi.hoisted(() => ({ addError: vi.fn() }));
@@ -152,5 +153,128 @@ describe('ModalSelectService — branches restantes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retour' }));
     expect(screen.getByText('Choisir un créneau')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+  });
+
+  it('soumet un formulaire valide et formate 33 / +33', () => {
+    vi.useFakeTimers();
+    const setSteps = vi.fn();
+    function Harnais() {
+      const [appointment, setAppointment] = useState({
+        ...baseAppointment,
+        requester: {
+          firstName: 'Jean',
+          lastName: 'Dupont',
+          email: 'jean.dupont@email.com',
+          phone: '0612345678',
+        },
+        recipient: {
+          firstName: 'Marie',
+          lastName: 'Martin',
+          phone: '0612345678',
+        },
+        provider: { name: 'Clinique' },
+      });
+      return (
+        <ModalSelectService
+          setModalOpen={vi.fn()}
+          appointment={appointment as never}
+          setAppointment={setAppointment as never}
+          setSteps={setSteps}
+          provider={provider()}
+        />
+      );
+    }
+    render(<Harnais />);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.className.includes('text-left'))!);
+    fireEvent.click(screen.getByRole('button', { name: 'Consult' }));
+    expect(screen.getByText('Pré-rempli depuis votre compte')).toBeInTheDocument();
+    expect(screen.getAllByText('✓').length).toBeGreaterThan(0);
+
+    const phones = screen.getAllByLabelText('Téléphone');
+    fireEvent.change(phones[0]!, { target: { value: '33612345678' } });
+    fireEvent.change(phones[1]!, { target: { value: '+33612345678' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer vers le paiement' }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(setSteps).toHaveBeenCalledWith(1);
+    vi.useRealTimers();
+  });
+
+  it('affiche aucun créneau et des icônes invalides', () => {
+    vi.useRealTimers();
+    render(
+      <ModalSelectService
+        setModalOpen={vi.fn()}
+        appointment={baseAppointment}
+        setAppointment={vi.fn()}
+        setSteps={vi.fn()}
+        provider={provider({ availabilities: [], selectedServices: [] })}
+      />,
+    );
+    expect(screen.getByText('Aucun créneau disponible')).toBeInTheDocument();
+
+    const view = render(
+      <ModalSelectService
+        setModalOpen={vi.fn()}
+        appointment={{
+          ...baseAppointment,
+          requester: { firstName: 'A', lastName: 'B', email: 'bad', phone: '12' },
+          recipient: { firstName: 'C', lastName: 'D', phone: '12' },
+        }}
+        setAppointment={vi.fn()}
+        setSteps={vi.fn()}
+        provider={provider()}
+      />,
+    );
+    fireEvent.click(
+      screen.getAllByRole('button').find((b) => b.className.includes('text-left'))!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Consult' }));
+    expect(screen.getByRole('button', { name: 'Continuer vers le paiement' })).toBeDisabled();
+    expect(screen.getAllByText('✗').length).toBeGreaterThan(0);
+    view.unmount();
+  });
+
+  it('modifie requester/recipient via champs texte et service introuvable', () => {
+    vi.useRealTimers();
+    function Harnais() {
+      const [appointment, setAppointment] = useState({
+        ...baseAppointment,
+        requester: { firstName: '', lastName: '', email: '', phone: '' },
+        recipient: { firstName: '', lastName: '', phone: '' },
+      });
+      return (
+        <ModalSelectService
+          setModalOpen={vi.fn()}
+          appointment={appointment as never}
+          setAppointment={setAppointment as never}
+          setSteps={vi.fn()}
+          provider={provider({ selectedServices: ['Consult', 'Autre'] })}
+        />
+      );
+    }
+    render(<Harnais />);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.className.includes('text-left'))!);
+    fireEvent.click(screen.getByRole('button', { name: 'Autre' }));
+
+    fireEvent.change(screen.getByLabelText('Nom *', { selector: '#modals-requester-last-name' }), {
+      target: { value: 'Diallo', name: 'requester.lastName' },
+    });
+    fireEvent.change(screen.getByLabelText('Prénom *', { selector: '#modals-requester-first-name' }), {
+      target: { value: 'Awa', name: 'requester.firstName' },
+    });
+    fireEvent.change(screen.getByLabelText('Email *'), {
+      target: { value: 'awa@test.fr', name: 'requester.email' },
+    });
+    fireEvent.change(screen.getByLabelText('Nom *', { selector: '#modals-recipient-last-name' }), {
+      target: { value: 'Ba', name: 'recipient.lastName' },
+    });
+    fireEvent.change(screen.getByLabelText('Prénom *', { selector: '#modals-recipient-first-name' }), {
+      target: { value: 'Moussa', name: 'recipient.firstName' },
+    });
+    expect(screen.getByDisplayValue('Diallo')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Moussa')).toBeInTheDocument();
   });
 });
