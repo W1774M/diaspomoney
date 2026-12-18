@@ -1,7 +1,8 @@
 /**
  * Contenu de la page d'accueil paramétrable par l'admin :
  * - messages du bandeau défilant ;
- * - annonce mise en avant dans la fenêtre affichée à l'arrivée.
+ * - annonce mise en avant dans la fenêtre affichée à l'arrivée ;
+ * - vidéos (campagnes et témoignages).
  * Ce module ne dépend d'aucun code serveur : il est utilisable côté client.
  */
 import { z } from 'zod';
@@ -51,9 +52,37 @@ export interface HomeAnnouncement {
   version: string;
 }
 
+export const HOME_VIDEO_KINDS = ['campaign', 'testimonial'] as const;
+export type HomeVideoKind = (typeof HOME_VIDEO_KINDS)[number];
+
+/** Vidéo gérée par l'admin (fichier téléversé ou lien https). */
+export interface HomeVideoRecord {
+  id: string;
+  kind: HomeVideoKind;
+  title: string;
+  detail: string;
+  duration: string;
+  thumbnail: string;
+  videoUrl: string;
+  isActive: boolean;
+  order: number;
+}
+
+/** Vidéo publiée sur l'accueil. Les champs vides sont omis. */
+export interface PublicHomeVideo {
+  id: string;
+  kind: HomeVideoKind;
+  title: string;
+  detail?: string;
+  duration?: string;
+  thumbnail?: string;
+  videoUrl?: string;
+}
+
 export interface PublicHomeContent {
   bannerMessages: HomeBannerMessage[];
   announcement: HomeAnnouncement | null;
+  videos: PublicHomeVideo[];
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +244,34 @@ export const AnnouncementUpdateSchema = announcementFields
 export const ANNOUNCEMENT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const ANNOUNCEMENT_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const ANNOUNCEMENT_IMAGE_PATH = '/api/home-announcements/images/';
+
+/** Fichiers vidéo stockés en base (lus par toutes les instances). */
+export const HOME_VIDEO_FILE_PATH = '/api/home-videos/files/';
+export const HOME_VIDEO_BUCKET = 'home_videos';
+export const HOME_VIDEO_MAX_BYTES = 80 * 1024 * 1024;
+export const HOME_VIDEO_FILE_TYPES = ['video/mp4', 'video/webm', 'video/ogg'] as const;
+
+const optionalMediaSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => value === '' || isSafeHref(value), {
+    message: 'Adresse https:// ou chemin interne attendu',
+  });
+
+const videoFields = z.object({
+  kind: z.enum(HOME_VIDEO_KINDS),
+  title: z.string().trim().min(2).max(120),
+  detail: z.string().trim().max(200).default(''),
+  duration: z.string().trim().max(16).default(''),
+  thumbnail: optionalMediaSchema.default(''),
+  videoUrl: optionalMediaSchema.default(''),
+  isActive: z.boolean().default(true),
+  order: z.number().int().min(0).max(9999).optional(),
+});
+
+export const HomeVideoCreateSchema = videoFields;
+export const HomeVideoUpdateSchema = videoFields.partial();
 
 // ---------------------------------------------------------------------------
 // Contenu initial (repris de l'ancienne version codée en dur)

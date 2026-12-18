@@ -8,6 +8,7 @@ export { ServiceCard } from "./ServiceCard";
 export { BenefitCard } from "./BenefitCard";
 export { TestimonialsSection } from "./TestimonialsSection";
 export { default as PhotoTestimonialsSection } from "./PhotoTestimonialsSection";
+export { HomeVideosSection } from "./HomeVideosSection";
 export { VideoTestimonialsSection } from "./VideoTestimonialsSection";
 export { VideoTestimonialsSection2 } from "./VideoTestimonialsSection2";
 export { default as HomeAnnouncementDialog } from "./HomeAnnouncementDialog";

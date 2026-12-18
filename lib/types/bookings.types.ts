@@ -185,22 +185,6 @@ export interface BookingCardProps {
   showProgress?: boolean;
 }
 
-export interface BookingFormProps {
-  booking?: Booking;
-  onSubmit: (data: BookingFormData) => void;
-  onCancel: () => void;
-  isSubmitting: boolean;
-}
-
-export interface BookingFormData {
-  date: string;
-  time: string;
-  providerId: string;
-  requesterId: string;
-  totalAmount: number;
-  notes?: string;
-}
-
 export interface BookingsHeaderProps {
   onNewBooking: () => void;
 }

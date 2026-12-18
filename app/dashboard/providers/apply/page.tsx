@@ -3,14 +3,39 @@
 import { useAuth } from "@/hooks/auth/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Building, CheckCircle, Clock, AlertCircle, FileText, MapPin, Star } from "lucide-react";
-import { useState } from "react";
+import { Building, CheckCircle, Clock, AlertCircle, FileText, MapPin, Star, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  PROVIDER_APPLICATION_DOCUMENTS,
+  type ProviderApplicationDocument,
+  type ProviderApplicationDocumentKind,
+} from "@/lib/provider-applications";
 
 export default function ProviderApplyPage() {
   const { isCustomer } = useAuth();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [files, setFiles] = useState<Partial<Record<ProviderApplicationDocumentKind, File>>>({});
+  const [submittedDocuments, setSubmittedDocuments] = useState<ProviderApplicationDocument[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/provider-applications", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const documents = data?.application?.documents;
+        if (Array.isArray(documents) && documents.length > 0) {
+          setSubmittedDocuments(documents);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!isCustomer()) {
     return (
@@ -24,14 +49,28 @@ export default function ProviderApplyPage() {
   }
 
   const handleApply = async () => {
+    if (!files.identity) {
+      setError("Ajoutez votre pièce d'identité pour soumettre la candidature.");
+      return;
+    }
     setIsSubmitting(true);
+    setError(null);
     try {
-      // Logique d'application pour devenir prestataire
-      // Ici on pourrait envoyer une demande à l'API
-      await new Promise(resolve => setTimeout(resolve, 2000)); // Simulation
-      router.push("/dashboard/providers/apply/success");
-    } catch (error) {
-      console.error("Erreur lors de l'application:", error);
+      const body = new FormData();
+      for (const document of PROVIDER_APPLICATION_DOCUMENTS) {
+        const file = files[document.kind];
+        if (file) body.append(document.kind, file);
+      }
+      const response = await fetch("/api/provider-applications", { method: "POST", body });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          typeof data.error === "string" ? data.error : "La candidature n'a pas pu être envoyée",
+        );
+      }
+      setSubmittedDocuments(Array.isArray(data.documents) ? data.documents : []);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "La candidature n'a pas pu être envoyée");
     } finally {
       setIsSubmitting(false);
     }
@@ -69,8 +108,8 @@ export default function ProviderApplyPage() {
     <div className="p-6 max-w-4xl mx-auto">
       <div className="mb-8">
         <div className="flex items-center space-x-3 mb-4">
-          <div className="p-3 bg-[hsl(25,100%,53%)]/10 rounded-lg">
-            <Building className="h-8 w-8 text-[hsl(25,100%,53%)]" />
+          <div className="p-3 bg-brand-500/10 rounded-lg">
+            <Building className="h-8 w-8 text-brand-700" />
           </div>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Devenir prestataire</h1>
@@ -83,19 +122,29 @@ export default function ProviderApplyPage() {
       <Card className="mb-8">
         <CardHeader>
           <CardTitle className="flex items-center">
-            <Clock className="h-5 w-5 mr-2 text-blue-600" />
+            <Clock className="h-5 w-5 mr-2 text-brand-700" />
             Statut de votre candidature
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-lg font-medium text-gray-900">En attente de candidature</p>
-              <p className="text-gray-600">Vous n'avez pas encore soumis de candidature pour devenir prestataire.</p>
+              <p className="text-lg font-medium text-gray-900">
+                {submittedDocuments ? "Candidature envoyée" : "En attente de candidature"}
+              </p>
+              <p className="text-gray-600">
+                {submittedDocuments
+                  ? "Vos pièces ont été transmises. Notre équipe les examine sous 2 à 3 jours ouvrés."
+                  : "Vous n'avez pas encore soumis de candidature pour devenir prestataire."}
+              </p>
             </div>
-            <div className="flex items-center text-blue-600">
-              <Clock className="h-5 w-5 mr-2" />
-              <span className="font-medium">Non candidaté</span>
+            <div className="flex items-center text-brand-700">
+              {submittedDocuments ? (
+                <CheckCircle className="h-5 w-5 mr-2" />
+              ) : (
+                <Clock className="h-5 w-5 mr-2" />
+              )}
+              <span className="font-medium">{submittedDocuments ? "Envoyée" : "Non candidaté"}</span>
             </div>
           </div>
         </CardContent>
@@ -139,7 +188,7 @@ export default function ProviderApplyPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center">
-              <MapPin className="h-5 w-5 mr-2 text-blue-500" />
+              <MapPin className="h-5 w-5 mr-2 text-brand-700" />
               Zones d'intervention
             </CardTitle>
           </CardHeader>
@@ -203,7 +252,7 @@ export default function ProviderApplyPage() {
         <CardContent>
           <div className="space-y-4">
             <div className="flex items-center">
-              <div className="w-8 h-8 bg-[hsl(25,100%,53%)] text-white rounded-full flex items-center justify-center text-sm font-medium mr-4">
+              <div className="w-8 h-8 bg-brand-600 text-white rounded-full flex items-center justify-center text-sm font-medium mr-4">
                 1
               </div>
               <div>
@@ -242,12 +291,67 @@ export default function ProviderApplyPage() {
         </CardContent>
       </Card>
 
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle className="flex items-center">
+            <Upload className="h-5 w-5 mr-2 text-brand-700" />
+            Pièces justificatives
+          </CardTitle>
+          <CardDescription>
+            Joignez vos documents, puis envoyez la candidature. PDF, JPEG, PNG ou WebP, 5 Mo maximum par fichier.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {submittedDocuments ? (
+            <ul className="space-y-2">
+              {submittedDocuments.map((document) => (
+                <li key={document.fileId} className="flex items-center text-sm text-gray-700">
+                  <CheckCircle className="h-4 w-4 text-green-500 mr-2 shrink-0" />
+                  <a
+                    href={`/api/provider-applications/files/${document.fileId}`}
+                    className="text-brand-700 hover:underline"
+                  >
+                    {PROVIDER_APPLICATION_DOCUMENTS.find((item) => item.kind === document.kind)?.label ??
+                      document.fileName}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {PROVIDER_APPLICATION_DOCUMENTS.map((document) => (
+                <label key={document.kind} className="block text-sm">
+                  <span className="mb-1 block font-medium text-gray-900">
+                    {document.label}
+                    {document.required ? " (obligatoire)" : " (facultatif)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp"
+                    aria-label={document.label}
+                    disabled={isSubmitting}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      setFiles((current) => ({ ...current, [document.kind]: file }));
+                      setError(null);
+                    }}
+                    className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-800 hover:file:bg-brand-100"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+        </CardContent>
+      </Card>
+
       {/* Actions */}
       <div className="flex justify-center space-x-4">
+        {submittedDocuments === null && (
         <Button
           onClick={handleApply}
           disabled={isSubmitting}
-          className="bg-[hsl(25,100%,53%)] hover:bg-[hsl(25,100%,53%)]/90 px-8 py-3"
+          className="bg-brand-600 hover:bg-brand-700/90 px-8 py-3"
         >
           {isSubmitting ? (
             <>
@@ -261,6 +365,7 @@ export default function ProviderApplyPage() {
             </>
           )}
         </Button>
+        )}
         <Button variant="outline" onClick={() => router.back()}>
           Annuler
         </Button>

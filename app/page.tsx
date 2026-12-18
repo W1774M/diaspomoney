@@ -9,6 +9,7 @@ import {
   HomeCountryFilterProvider,
   OffersSection,
   PartnersSection,
+  HomeVideosSection,
   PhotoTestimonialsSection,
   RoadmapSection,
   TestimonialsSection,
@@ -30,7 +31,7 @@ export const metadata = pageMetadata({
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const { bannerMessages, announcement } = await getPublicHomeContent();
+  const { bannerMessages, announcement, videos } = await getPublicHomeContent();
 
   return (
     <div className="flex flex-col">
@@ -41,7 +42,8 @@ export default async function HomePage() {
         <ClinicsCarouselSection />
       </HomeCountryFilterProvider>
       <OffersSection />
-      <HowItWorks className="py-20 md:pt-12 md:pb-1 bg-white relative overflow-hidden" />
+      <HowItWorks className="py-16 md:py-20 bg-white relative overflow-hidden" />
+      <HomeVideosSection videos={videos} />
       <BenefitsSection />
       <TestimonialsSection />
       <PhotoTestimonialsSection />

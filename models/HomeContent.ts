@@ -1,4 +1,4 @@
-import { BANNER_LINK_TYPES } from '@/lib/home-content';
+import { BANNER_LINK_TYPES, HOME_VIDEO_KINDS, type HomeVideoKind } from '@/lib/home-content';
 import { Schema, model, models, type Model } from 'mongoose';
 
 export interface HomeBannerMessageDocument {
@@ -70,3 +70,34 @@ export const HomeBannerMessageModel: Model<HomeBannerMessageDocument> =
 export const HomeAnnouncementModel: Model<HomeAnnouncementDocument> =
   (models['HomeAnnouncement'] as Model<HomeAnnouncementDocument> | undefined) ||
   model<HomeAnnouncementDocument>('HomeAnnouncement', HomeAnnouncementSchema);
+
+export interface HomeVideoDocument {
+  kind: HomeVideoKind;
+  title: string;
+  detail: string;
+  duration: string;
+  thumbnail: string;
+  videoUrl: string;
+  isActive: boolean;
+  order: number;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+const HomeVideoSchema = new Schema<HomeVideoDocument>(
+  {
+    kind: { type: String, enum: HOME_VIDEO_KINDS, required: true },
+    title: { type: String, required: true },
+    detail: { type: String, default: '' },
+    duration: { type: String, default: '' },
+    thumbnail: { type: String, default: '' },
+    videoUrl: { type: String, default: '' },
+    isActive: { type: Boolean, default: true },
+    order: { type: Number, default: 0 },
+  },
+  { timestamps: true },
+);
+
+export const HomeVideoModel: Model<HomeVideoDocument> =
+  (models['HomeVideo'] as Model<HomeVideoDocument> | undefined) ||
+  model<HomeVideoDocument>('HomeVideo', HomeVideoSchema);

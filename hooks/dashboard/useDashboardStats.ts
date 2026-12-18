@@ -16,7 +16,10 @@ export function useDashboardStats({
   isAdmin,
   isCSM,
 }: UseDashboardStatsProps): DashboardStats {
-  const { users = [], total: totalUsers } = useUsers({ limit: 100 }); // Maximum autorisé par l'API
+  const { users = [], total: totalUsers } = useUsers({
+    limit: 100, // Maximum autorisé par l'API
+    enabled: isAdmin || isCSM, // L'API refuse les autres rôles
+  });
   const { bookings = [], total: totalBookings } = useBookings({
     limit: 100, // Maximum autorisé par l'API
   });

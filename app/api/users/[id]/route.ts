@@ -15,9 +15,14 @@ import { ObjectId } from 'mongodb';
 import { validateBody } from '@/lib/api/error-handler';
 import { childLogger } from '@/lib/logger';
 import { ROLES } from '@/lib/constants';
+import { getCollection } from '@/lib/mongodb';
+import { mergeProviderInfo } from '@/lib/users/provider-info';
 import { UpdateUserSchema } from '@/lib/validations/user.schema';
 import { userService } from '@/services/user/user.service';
 import { NextRequest, NextResponse } from 'next/server';
+
+/** Champs que seul un admin modifie ici ; le prestataire gère son profil via /api/users/me. */
+const ADMIN_ONLY_FIELDS = ['roles', 'status', 'recommended', 'clientNotes', 'providerInfo'];
 
 /**
  * GET /api/users/[id] - Récupérer un utilisateur par ID
@@ -50,6 +55,19 @@ export async function GET(
         { error: 'ID utilisateur invalide' },
         { status: 400 },
       );
+    }
+
+    // Chacun lit son propre profil ; ceux des autres sont réservés à l'équipe.
+    const currentUserId = session.user.id;
+    if (currentUserId !== userId) {
+      // Rôles lus sans cache, comme pour PUT et DELETE
+      const { roles } = await userService.getAuthorizationContext(currentUserId);
+      const isStaff = [ROLES.ADMIN, ROLES.SUPERADMIN, ROLES.CSM].some(role => roles.includes(role));
+
+      if (!isStaff) {
+        log.warn({ currentUserId, userId }, 'User attempted to read another user profile');
+        return NextResponse.json({ error: 'Permissions insuffisantes' }, { status: 403 });
+      }
     }
 
     log.debug({ userId }, 'Fetching user');
@@ -129,42 +147,37 @@ export async function PUT(
     // Lire le body une seule fois
     const body = await request.json();
     
-    // Vérifier les permissions (seuls ADMIN et SUPERADMIN peuvent modifier d'autres utilisateurs)
+    // Rôles lus sans cache : un admin rétrogradé ne doit pas garder ses droits 10 min
     const currentUserId = session.user.id;
+    const { roles: currentRoles } = await userService.getAuthorizationContext(currentUserId);
+    const isSuperAdmin = currentRoles.includes(ROLES.SUPERADMIN);
+    const isAdmin = isSuperAdmin || currentRoles.includes(ROLES.ADMIN);
 
-    if (currentUserId !== targetUserId) {
-      // Vérifier si l'utilisateur actuel est ADMIN ou SUPERADMIN
-      const currentUser = await userService.getUserProfile(currentUserId);
-      const isAdmin =
-        currentUser.roles?.includes(ROLES.ADMIN) ||
-        currentUser.roles?.includes(ROLES.SUPERADMIN);
-      const isSuperAdmin = currentUser.roles?.includes(ROLES.SUPERADMIN);
-
-      if (!isAdmin) {
-        log.warn(
-          { currentUserId, targetUserId, msg: 'Insufficient permissions' },
-          'User attempted to update another user without admin rights',
-        );
-        return NextResponse.json(
-          { error: 'Permissions insuffisantes' },
-          { status: 403 },
-        );
-      }
-      
-      // Protection : un admin ne peut pas attribuer le rôle SUPERADMIN
-      // Vérifier si les rôles sont modifiés et contiennent SUPERADMIN
-      if (body.roles && Array.isArray(body.roles) && body.roles.includes(ROLES.SUPERADMIN) && !isSuperAdmin) {
-        log.warn(
-          { currentUserId, targetUserId, msg: 'Admin attempted to assign SUPERADMIN role' },
-          'Admin attempted to assign SUPERADMIN role',
-        );
-        return NextResponse.json(
-          { error: 'Seuls les super administrateurs peuvent attribuer le rôle SUPERADMIN' },
-          { status: 403 },
-        );
-      }
+    // Hors admin : uniquement son propre compte, sans les champs gérés par l'équipe
+    const touchesAdminField = ADMIN_ONLY_FIELDS.some(field => body?.[field] !== undefined);
+    if (!isAdmin && (currentUserId !== targetUserId || touchesAdminField)) {
+      log.warn(
+        { currentUserId, targetUserId, msg: 'Insufficient permissions' },
+        'User attempted an update reserved to admins',
+      );
+      return NextResponse.json(
+        { error: 'Permissions insuffisantes' },
+        { status: 403 },
+      );
     }
-    
+
+    // Un admin ne peut attribuer le rôle SUPERADMIN à personne, lui compris
+    if (Array.isArray(body?.roles) && body.roles.includes(ROLES.SUPERADMIN) && !isSuperAdmin) {
+      log.warn(
+        { currentUserId, targetUserId, msg: 'Admin attempted to assign SUPERADMIN role' },
+        'Admin attempted to assign SUPERADMIN role',
+      );
+      return NextResponse.json(
+        { error: 'Seuls les super administrateurs peuvent attribuer le rôle SUPERADMIN' },
+        { status: 403 },
+      );
+    }
+
     // Validation avec Zod
     const data = validateBody(body, UpdateUserSchema);
     
@@ -193,7 +206,15 @@ export async function PUT(
     if (data.clientNotes !== undefined)
       updateData.clientNotes = data.clientNotes;
     if (data.preferences) updateData.preferences = data.preferences;
-    if (data.providerInfo) updateData.providerInfo = data.providerInfo;
+    if (data.providerInfo) {
+      // Le service fait un $set de providerInfo entier : on repart de l'existant.
+      const users = await getCollection('users');
+      const current = await users.findOne(
+        { _id: new ObjectId(userId) },
+        { projection: { providerInfo: 1 } },
+      );
+      updateData.providerInfo = mergeProviderInfo(current?.['providerInfo'], data.providerInfo);
+    }
 
     // Utiliser le service avec décorateurs (@Log, @InvalidateCache)
     const updatedUser = await userService.updateUserProfile(userId, updateData);
@@ -272,11 +293,12 @@ export async function DELETE(
     }
 
     // Vérifier les permissions (seuls ADMIN et SUPERADMIN peuvent supprimer des utilisateurs)
+    // Rôles lus sans cache (getUserProfile est mis en cache 10 min)
     const currentUserId = session.user.id;
-    const currentUser = await userService.getUserProfile(currentUserId);
+    const currentUser = await userService.getAuthorizationContext(currentUserId);
     const isAdmin =
-      currentUser.roles?.includes(ROLES.ADMIN) ||
-      currentUser.roles?.includes(ROLES.SUPERADMIN);
+      currentUser.roles.includes(ROLES.ADMIN) ||
+      currentUser.roles.includes(ROLES.SUPERADMIN);
 
     if (!isAdmin) {
       log.warn(
