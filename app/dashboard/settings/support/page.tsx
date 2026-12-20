@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@/hooks';
-import { Clock, Mail, MessageSquare, Phone, Send } from 'lucide-react';
+import { Clock, Mail, MessageSquare, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { LEGAL_ENTITY } from '@/lib/legal/company';
@@ -105,7 +105,7 @@ export default function SupportPage() {
       </div>
 
       {/* Contact Methods */}
-      <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
+      <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
         <div className='bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-center'>
           <Mail className='h-8 w-8 text-brand-700 mx-auto mb-3' />
           <h3 className='text-lg font-semibold text-gray-900 mb-2'>Email</h3>
@@ -129,22 +129,6 @@ export default function SupportPage() {
           <button className='text-brand-700 hover:underline font-medium'>
             Ouvrir le chat
           </button>
-        </div>
-
-        <div className='bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-center'>
-          <Phone className='h-8 w-8 text-brand-700 mx-auto mb-3' />
-          <h3 className='text-lg font-semibold text-gray-900 mb-2'>
-            Téléphone
-          </h3>
-          <p className='text-sm text-gray-600 mb-4'>
-            Du lundi au vendredi, 9h-18h
-          </p>
-          <a
-            href='tel:+33123456789'
-            className='text-brand-700 hover:underline font-medium'
-          >
-            +33 1 23 45 67 89
-          </a>
         </div>
       </div>
 

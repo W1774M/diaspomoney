@@ -9,6 +9,7 @@ vi.mock('@/hooks', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import DashboardSupportPage from '@/app/dashboard/settings/support/page';
+import { LEGAL_ENTITY } from '@/lib/legal/company';
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -24,6 +25,13 @@ const fillAndSend = () => {
 };
 
 describe('Contact support (espace client)', () => {
+  it('propose l’e-mail de contact, sans numéro de téléphone inventé', () => {
+    const { container } = render(<DashboardSupportPage />);
+    expect(screen.getByRole('link', { name: LEGAL_ENTITY.email })).toHaveAttribute('href', `mailto:${LEGAL_ENTITY.email}`);
+    expect(container.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(container).not.toHaveTextContent(/Téléphone|\+33/);
+  });
+
   it('envoie le message dans la conversation support et l’annonce', async () => {
     render(<DashboardSupportPage />);
     fillAndSend();
