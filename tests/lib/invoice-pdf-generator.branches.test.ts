@@ -181,6 +181,53 @@ describe('facture PDF — branches', () => {
     for (const html of [unpaid, paid]) expect(html).not.toMatch(/IBAN|BIC|virement|DiaspoMoney Bank/i);
   });
 
+  it.each(['notes', 'additionalNotes'])('affiche en texte une balise saisie dans la réservation (%s)', async noteKey => {
+    const xss = (field: string) => `"><img src=x onerror="alert('${field}')"> & ${field}`;
+    const html = await htmlOf({
+      booking: booking(
+        {
+          clientName: xss('nom'),
+          clientEmail: xss('email'),
+          clientPhone: xss('telephone'),
+          serviceLabel: xss('service'),
+          serviceDescription: xss('description'),
+          additionalOptions: [{ label: xss('option'), price: 10 }],
+          totalAmount: 60,
+          [noteKey]: xss('note'),
+        },
+        { reservationNumber: xss('reservation') },
+      ),
+      companyInfo: { ...company, name: xss('societe') },
+      stripeDetails: {
+        paymentIntentId: xss('transaction'),
+        amount: 6000,
+        currency: 'eur',
+        status: xss('statut'),
+        created: 1,
+        paymentMethod: { card: { brand: 'visa', last4: xss('carte') } },
+      },
+    });
+
+    const dom = new DOMParser().parseFromString(html, 'text/html');
+    expect([...dom.querySelectorAll('img')].map(img => img.className)).toEqual(['company-logo']);
+    expect(dom.querySelector('[onerror]')).toBeNull();
+    const fields = [
+      'nom', 'email', 'telephone', 'service', 'description', 'option', 'note',
+      'reservation', 'societe', 'transaction', 'statut', 'carte',
+    ];
+    for (const field of fields) expect(dom.body.textContent).toContain(xss(field));
+  });
+
+  it('échappe aussi le prénom et le nom séparés', async () => {
+    const html = await htmlOf({
+      booking: booking({ clientFirstName: '<b>Awa</b>', clientLastName: '<script>1</script>' }),
+      companyInfo: company,
+    });
+    const name = new DOMParser().parseFromString(html, 'text/html').querySelector('.party-name');
+    expect(name?.children).toHaveLength(0);
+    expect(name?.textContent).toBe('<b>Awa</b> <script>1</script>');
+  });
+
   it('réduit un léger dépassement pour tenir sur une page', async () => {
     html2canvas.mockResolvedValueOnce({ height: 1200, width: 794, toDataURL: () => 'data:image/png;base64,xx' });
     const doc = await generateInvoicePDF({ booking: booking({ totalAmount: 60 }), companyInfo: company });
