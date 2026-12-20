@@ -212,11 +212,11 @@ export function ServiceBookingSidebar({
         </h4>
         <div className="space-y-2">
           <a
-            href="tel:+33651275570"
+            href="tel:+33651276570"
             className="flex items-center gap-2 text-sm text-gray-600 hover:text-brand-800 transition"
           >
             <Phone className="w-4 h-4" />
-            <span>+33 6 51 27 55 70</span>
+            <span>+33 6 51 27 65 70</span>
           </a>
           <a
             href="mailto:contact@diaspomoney.fr"
