@@ -25,6 +25,8 @@ import { transactionService } from '@/services/transaction/transaction.service';
 import { invoiceService } from '@/services/invoice/invoice.service';
 import { PaymentService } from '@/services/payment/payment.service';
 import { bookingService } from '@/services/booking/booking.service';
+import { findPromotionCode } from '@/services/promotion/promotion-code.service';
+import { computePromotionDiscount } from '@/lib/promotion-discount';
 import { bookingMapper } from '@/lib/mappers';
 import { dispatchFacadeNotification } from '@/facades/_shared/dispatchNotification';
 import { paymentFacade } from './payment.facade';
@@ -123,7 +125,34 @@ export class ServiceBookingFacade
         },
         0,
       );
-      const totalAmount = basePrice + optionsPrice;
+      const subtotal = basePrice + optionsPrice;
+
+      // La remise est recalculée depuis le code en base : les valeurs de remise envoyées
+      // par le navigateur sont écartées des métadonnées enregistrées.
+      const {
+        promotionCode: requestedCode,
+        promotionCodeId: _promotionCodeId,
+        discountAmount: _discountAmount,
+        discountPercentage: _discountPercentage,
+        ...metadataWithoutPromotion
+      } = data.metadata || {};
+      const promotion =
+        typeof requestedCode === 'string' && requestedCode.trim()
+          ? await findPromotionCode(requestedCode)
+          : null;
+      const { discountAmount, totalAmount } = computePromotionDiscount(
+        subtotal,
+        promotion?.percentage ?? 0,
+      );
+      const bookingMetadata: Record<string, unknown> = {
+        ...metadataWithoutPromotion,
+        ...(promotion && {
+          promotionCode: promotion.label,
+          promotionCodeId: promotion.id,
+          discountAmount,
+          discountPercentage: promotion.percentage,
+        }),
+      };
       
       // Logger pour vérifier que les options sont bien prises en compte
       logger.info(
@@ -136,6 +165,7 @@ export class ServiceBookingFacade
             price: typeof opt.price === 'number' ? opt.price : parseFloat(String(opt.price)) || 0,
           })),
           optionsPrice,
+          discountAmount,
           totalAmount,
         },
         'Calcul du montant total avec options',
@@ -172,6 +202,21 @@ export class ServiceBookingFacade
           error:
             paymentProof.error ||
             'Paiement non confirmé auprès de Stripe. Réservation non créée.',
+        };
+      }
+
+      // Validité du code à la création du paiement (horodatée par Stripe), pas à cet instant
+      const paymentCreatedAt = paymentProof.metadata?.['createdAt'];
+      const appliedAt =
+        typeof paymentCreatedAt === 'number' ? new Date(paymentCreatedAt * 1000) : new Date();
+      if (promotion && !promotion.isActiveAt(appliedAt)) {
+        logger.warn(
+          { paymentIntentId: data.paymentIntentId, promotionCode: promotion.label },
+          'Service booking rejected: promotion code not active at payment time',
+        );
+        return {
+          success: false,
+          error: 'Le code promotionnel n\'était pas valide au moment du paiement',
         };
       }
 
@@ -219,7 +264,7 @@ export class ServiceBookingFacade
           phone: data.beneficiaryInfo.phone || '',
         },
         metadata: {
-          ...(data.metadata || {}),
+          ...bookingMetadata,
           serviceCategory: data.selectedService.category,
           serviceLabel: data.selectedService.label,
           // Convertir les nombres en strings pour respecter z.record(z.string(), z.string())
@@ -258,7 +303,7 @@ export class ServiceBookingFacade
         try {
           await bookingService.updateBooking(draftBookingId, {
             metadata: {
-              ...(data.metadata || {}),
+              ...bookingMetadata,
               isDraft: false,
               finalizedAt: new Date().toISOString(),
               finalBookingId: bookingResult.booking.id || (bookingResult.booking as any)._id?.toString(),
@@ -383,7 +428,7 @@ Prix de base: ${basePrice}€
 
 Options supplémentaires:
 ${optionsList}
-
+${discountAmount > 0 ? `\nRemise (code ${promotion?.label}): -${discountAmount}€\n` : ''}
 Total: ${totalAmount}€
 
 Informations du bénéficiaire:

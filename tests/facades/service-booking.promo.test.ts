@@ -4,8 +4,10 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ retrieve: vi.fn() }));
+const h = vi.hoisted(() => ({ retrieve: vi.fn(), findOne: vi.fn() }));
 vi.mock('@/lib/stripe-server', () => ({ getStripe: () => ({ paymentIntents: { retrieve: h.retrieve } }) }));
+vi.mock('@/lib/mongodb', async original => ({ ...(await original<object>()), default: vi.fn() }));
+vi.mock('@/models/PromotionCode', () => ({ default: { findOne: h.findOne } }));
 vi.mock('@/services/booking/booking.service');
 vi.mock('@/services/transaction/transaction.service');
 vi.mock('@/services/invoice/invoice.service');
@@ -33,11 +35,23 @@ const data = {
   metadata: { promotionCode: 'ECOLE', promotionCodeId: 'pc1', discountAmount: 10, discountPercentage: 10 },
 };
 
+const PAID_AT = new Date('2026-06-15T12:00:00Z');
 const paid = (amount: number) =>
-  h.retrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', amount, currency: 'eur' });
+  h.retrieve.mockResolvedValue({
+    id: 'pi_1', status: 'succeeded', amount, currency: 'eur', created: PAID_AT.getTime() / 1000,
+  });
+const code = (over = {}) =>
+  h.findOne.mockResolvedValue({
+    _id: 'pc1', label: 'ECOLE', percentage: 10, status: 'valid', usageCount: 0, maxUsage: null,
+    validFrom: new Date('2026-06-01'), validUntil: new Date('2026-06-30'), ...over,
+  });
+const run = (over = {}) => serviceBookingFacade.execute({ ...data, ...over } as never);
+const savedMetadata = () => vi.mocked(bookingService.createBooking).mock.calls[0]![0].metadata!;
+const MISMATCH = 'Le montant payé ne correspond pas au montant attendu';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  code();
   vi.mocked(bookingService.createBooking).mockResolvedValue(booking as never);
   vi.mocked(bookingMapper.map).mockReturnValue(booking as never);
   vi.spyOn(paymentService, 'getTransactionStatus').mockResolvedValue({
@@ -45,22 +59,55 @@ beforeEach(() => {
   });
 });
 
-it('ACTUEL : 100 € débités malgré le code → réservé et facturé 100 €', async () => {
-  paid(10000);
-  const result = await serviceBookingFacade.execute(data as never);
-  expect(result.success).toBe(true);
-  expect(vi.mocked(bookingService.createBooking).mock.calls[0]![0].metadata).toMatchObject({
-    totalAmount: '100', discountAmount: 10,
+it('paye, enregistre et facture le même montant remisé', async () => {
+  paid(9000);
+  expect((await run()).success).toBe(true);
+  expect(savedMetadata()).toMatchObject({
+    totalAmount: '90', discountAmount: 10, discountPercentage: 10, promotionCode: 'ECOLE', promotionCodeId: 'pc1',
   });
-  expect(vi.mocked(invoiceService.createInvoice).mock.calls[0]![0]).toMatchObject({ amount: 100 });
+  expect(vi.mocked(invoiceService.createInvoice).mock.calls[0]![0]).toMatchObject({ amount: 90 });
 });
 
-it('ACTUEL : 90 € débités avec le code → réservation refusée après paiement', async () => {
+it('arrondit au centime comme l’assistant', async () => {
+  code({ percentage: 15 });
+  paid(2833); // 33,33 € - 15 % (5,00 €)
+  expect((await run({ selectedService: { ...data.selectedService, price: 33.33 } })).success).toBe(true);
+  expect(savedMetadata()).toMatchObject({ totalAmount: '28.33', discountAmount: 5 });
+});
+
+it('ignore une remise falsifiée par le navigateur', async () => {
+  paid(100);
+  const metadata = { ...data.metadata, discountAmount: 99, discountPercentage: 99 };
+  expect(await run({ metadata })).toMatchObject({ success: false, error: MISMATCH });
+  expect(bookingService.createBooking).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['inconnu', () => h.findOne.mockResolvedValue(null)],
+  ['désactivé', () => code({ status: 'invalid' })],
+  ['épuisé', () => code({ usageCount: 3, maxUsage: 3 })],
+])('code %s : aucune remise accordée ni enregistrée', async (_label, setup) => {
+  setup();
   paid(9000);
-  const result = await serviceBookingFacade.execute(data as never);
-  expect(result).toMatchObject({
-    success: false, error: 'Le montant payé ne correspond pas au montant attendu',
+  expect(await run()).toMatchObject({ success: false, error: MISMATCH });
+  paid(10000);
+  expect((await run()).success).toBe(true);
+  expect(savedMetadata()).toMatchObject({ totalAmount: '100' });
+  expect(savedMetadata()).not.toHaveProperty('discountAmount');
+  expect(savedMetadata()).not.toHaveProperty('promotionCode');
+});
+
+it('honore un code expiré depuis le paiement', async () => {
+  code({ status: 'expired', validUntil: new Date(PAID_AT.getTime() + 1000) });
+  paid(9000);
+  expect((await run()).success).toBe(true);
+});
+
+it('refuse un code déjà expiré au moment du paiement', async () => {
+  code({ validUntil: new Date(PAID_AT.getTime() - 1000) });
+  paid(9000);
+  expect(await run()).toMatchObject({
+    success: false, error: 'Le code promotionnel n\'était pas valide au moment du paiement',
   });
   expect(bookingService.createBooking).not.toHaveBeenCalled();
-  expect(invoiceService.createInvoice).not.toHaveBeenCalled();
 });

@@ -102,22 +102,22 @@ async function applyCode() {
 /** Montant du PaymentIntent que le formulaire affiché va confirmer. */
 const chargedCents = () => intents[Number(screen.getByTestId('elements').dataset['secret']!.slice(3)) - 1];
 
-it('ACTUEL : code saisi à l’étape paiement → 90 € affichés, 100 € débités', async () => {
+it('code saisi à l’étape paiement → 90 € affichés et débités', async () => {
   await toPayment();
   await applyCode();
   fireEvent.click(screen.getByRole('button', { name: 'Formulaire prêt' }));
   const pay = await screen.findByRole('button', { name: /Payer 90€/ });
   expect(screen.getByText('90.00€')).toBeInTheDocument();
 
-  expect(intents).toEqual([10000]);
-  expect(chargedCents()).toBe(10000);
+  expect(intents).toEqual([10000, 9000]);
+  expect(chargedCents()).toBe(9000);
 
   await act(async () => { fireEvent.click(pay); });
   expect(h.confirmPayment).toHaveBeenCalledTimes(1);
-  expect(booked).toMatchObject({ selectedService: { price: 100 }, metadata: { discountAmount: 10 } });
+  expect(booked).toMatchObject({ selectedService: { price: 100 }, metadata: { promotionCode: 'ECOLE' } });
 });
 
-it('ACTUEL : code appliqué puis Précédent/Suivant → 90 € affichés et débités', async () => {
+it('code appliqué puis Précédent/Suivant → 90 € affichés et débités', async () => {
   await toPayment();
   await applyCode();
   await click(/Précédent/);
@@ -125,4 +125,32 @@ it('ACTUEL : code appliqué puis Précédent/Suivant → 90 € affichés et dé
   await screen.findByTestId('elements');
   expect(screen.getByText('90.00€')).toBeInTheDocument();
   expect(chargedCents()).toBe(9000);
+});
+
+it('bloque le paiement pendant la validation du code', async () => {
+  await toPayment();
+  fireEvent.click(screen.getByRole('button', { name: 'Formulaire prêt' }));
+  expect(await screen.findByRole('button', { name: /Payer 100€/ })).toBeEnabled();
+
+  const answer = vi.mocked(global.fetch).getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(global.fetch).mockImplementation(async (input, init) => {
+    if (String(input) === '/api/promotion-codes/validate') await gate;
+    return answer(input, init);
+  });
+  await applyCode();
+  expect(screen.getByRole('button', { name: /Payer 100€/ })).toBeDisabled();
+  await act(async () => { release(); });
+  await screen.findByTestId('elements');
+  expect(chargedCents()).toBe(9000);
+});
+
+it('verrouille le code pendant le débit', async () => {
+  h.confirmPayment.mockReturnValue(new Promise(() => {}));
+  await toPayment();
+  fireEvent.click(screen.getByRole('button', { name: 'Formulaire prêt' }));
+  const pay = await screen.findByRole('button', { name: /Payer 100€/ });
+  await act(async () => { fireEvent.click(pay); });
+  expect(screen.getByPlaceholderText('Entrez votre code promotionnel')).toBeDisabled();
 });
