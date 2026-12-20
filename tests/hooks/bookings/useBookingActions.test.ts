@@ -21,6 +21,7 @@ vi.mock('@/lib/invoice-pdf-generator', () => ({
 }));
 
 import { useBookingActions } from '@/hooks/bookings/useBookingActions';
+import { LEGAL_ENTITY } from '@/lib/legal/company';
 
 const booking = (metadata: Record<string, unknown> = {}) =>
   ({
@@ -160,6 +161,25 @@ describe('useBookingActions : facture', () => {
     expect(save).toHaveBeenCalledWith('facture-FAC-2026-RES-42.pdf');
     expect(h.addSuccess).toHaveBeenCalledWith('Facture générée et téléchargée avec succès');
     expect(result.current.generatingInvoice).toBe(false);
+  });
+
+  it('émet la facture au nom de l’entité légale, sans téléphone ni TVA inventés', async () => {
+    h.generatePdf.mockResolvedValue({ save: vi.fn() });
+    const { result } = setup();
+    await act(() => result.current.handleGenerateInvoice());
+
+    // Égalité stricte : aucun autre champ (phone, vatNumber) ne doit être transmis
+    expect(h.generatePdf.mock.calls[0]![0].companyInfo).toStrictEqual({
+      name: `${LEGAL_ENTITY.name} (${LEGAL_ENTITY.legalForm})`,
+      brand: LEGAL_ENTITY.brand,
+      address: LEGAL_ENTITY.address.street,
+      city: LEGAL_ENTITY.address.city,
+      postalCode: LEGAL_ENTITY.address.postalCode,
+      country: LEGAL_ENTITY.address.country,
+      email: LEGAL_ENTITY.email,
+      siret: LEGAL_ENTITY.siret,
+      website: LEGAL_ENTITY.website,
+    });
   });
 
   it('se passe du détail Stripe introuvable et nomme la facture d’après l’id', async () => {

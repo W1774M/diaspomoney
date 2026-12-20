@@ -64,6 +64,22 @@ describe('facture PDF — branches', () => {
     expect(html).not.toContain('Transaction ID');
   });
 
+  it('affiche la raison sociale comme émetteur et la marque en pied de page', async () => {
+    const html = await htmlOf({
+      booking: booking({}),
+      companyInfo: { ...company, name: 'Raison Sociale (SARL)', brand: 'DiaspoMoney', siret: '42' },
+    });
+    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('ÉMETTEUR: Raison Sociale (SARL)');
+    expect(text).toContain('DiaspoMoney - Plateforme de services pour la diaspora');
+    expect(text).toContain('SIRET: 42');
+    expect(text).not.toMatch(/Tél:|TVA: FR/);
+
+    // Sans marque : la raison sociale seule, sans tiret orphelin
+    const unbranded = await htmlOf({ booking: booking({}), companyInfo: company });
+    expect(unbranded).not.toContain('Autre -');
+  });
+
   it('lit un total texte, une note, et un paiement sans carte', async () => {
     const html = await htmlOf({
       booking: booking({

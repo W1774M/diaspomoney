@@ -33,7 +33,10 @@ export interface InvoiceData {
   booking: BookingResponse;
   stripeDetails?: StripePaymentDetails | undefined;
   companyInfo: {
+    /** Raison sociale de l'émetteur. */
     name: string;
+    /** Nom commercial affiché en pied de page ; la raison sociale par défaut. */
+    brand?: string;
     address: string;
     city: string;
     postalCode: string;
@@ -85,7 +88,8 @@ function parseInvoiceOptions(raw: unknown): Array<{ label: string; price: number
  */
 function generateInvoiceHTML(data: InvoiceData): string {
   const { booking, stripeDetails, companyInfo } = data;
-  const { colors, logoPath, logoDimensions } = DIASPOMONEY_BRANDING;
+  const { colors, logoPath, logoDimensions, company: platform } = DIASPOMONEY_BRANDING;
+  const footerBrand = companyInfo.brand ?? companyInfo.name;
 
   // Formater les dates
   const issueDate = new Date(booking.createdAt).toLocaleDateString('fr-FR', {
@@ -595,7 +599,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           <!-- Branding Footer -->
           <div style="margin-top: 22px; padding-top: 14px; border-top: 2px solid ${colors.accent}; text-align: center;">
             <p style="font-size: 10px; color: ${colors.heading}; font-weight: 600; margin-bottom: 5px;">
-              ${companyInfo.name} - ${companyInfo.name === 'DiaspoMoney' ? 'Plateforme de services pour la diaspora' : ''}
+              ${footerBrand}${footerBrand === platform.name ? ` - ${platform.tagline}` : ''}
             </p>
             <p style="font-size: 8px; color: ${colors.textLight};">
               ${companyInfo.email} | ${companyInfo.website || 'www.diaspomoney.fr'}
