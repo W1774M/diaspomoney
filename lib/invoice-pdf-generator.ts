@@ -46,6 +46,40 @@ export interface InvoiceData {
   };
 }
 
+/** Au-delà de ce rapport à la hauteur A4, la facture passe sur plusieurs pages. */
+const MAX_SHRINK_TO_FIT_RATIO = 1.15;
+
+/** Lit un montant de métadonnée, nombre ou texte (« 1 250,50 € ») ; undefined pour tout autre type. */
+function parseAmount(value: unknown): number | undefined {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return undefined;
+  const amount = parseFloat(value.replace(/[^\d.,]/g, '').replace(',', '.'));
+  return Number.isNaN(amount) ? undefined : amount;
+}
+
+function toCents(amount: number): number {
+  return Math.round(Number(amount.toFixed(2)) * 100); // même arrondi que formatEuros
+}
+
+function formatEuros(amount: number): string {
+  return `${amount.toFixed(2).replace('.', ',')}€`;
+}
+
+/** Options de la réservation (tableau ou JSON) ; null si elles sont absentes ou illisibles. */
+function parseInvoiceOptions(raw: unknown): Array<{ label: string; price: number }> | null {
+  if (!raw) return null;
+  try {
+    const options = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(options)) return null;
+    return options.map((option: any) => ({
+      label: option.label || option.id || 'Option',
+      price: typeof option.price === 'number' ? option.price : parseFloat(option.price) || 0,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Génère le template HTML de la facture
  */
@@ -85,103 +119,60 @@ function generateInvoiceHTML(data: InvoiceData): string {
   const serviceName = booking.metadata?.['serviceLabel'] || booking.serviceId || 'Service';
   const serviceDescription = booking.metadata?.['serviceDescription'] || '';
 
-  // Montants - Calculer à partir de basePrice + optionsPrice - discountAmount si totalAmount n'existe pas
-  let unitPrice: number;
-  if (booking.metadata?.['totalAmount']) {
-    unitPrice =
-      typeof booking.metadata['totalAmount'] === 'number'
-        ? booking.metadata['totalAmount']
-        : typeof booking.metadata['totalAmount'] === 'string'
-          ? parseFloat(booking.metadata['totalAmount'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-  } else {
-    // Calculer le montant si totalAmount n'existe pas
-    const basePrice =
-      typeof booking.metadata?.['basePrice'] === 'number'
-        ? booking.metadata['basePrice']
-        : typeof booking.metadata?.['basePrice'] === 'string'
-          ? parseFloat(booking.metadata['basePrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : typeof booking.metadata?.['servicePrice'] === 'number'
-            ? booking.metadata['servicePrice']
-            : typeof booking.metadata?.['servicePrice'] === 'string'
-              ? parseFloat(booking.metadata['servicePrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-              : 0;
+  // Montants : le total facturé est totalAmount, sinon basePrice + options - remise
+  const metadata = booking.metadata;
+  const options = parseInvoiceOptions(metadata?.['additionalOptions']);
+  const basePrice = parseAmount(metadata?.['basePrice']) ?? parseAmount(metadata?.['servicePrice']) ?? 0;
+  const optionsPrice = options
+    ? options.reduce((sum, option) => sum + option.price, 0)
+    : (parseAmount(metadata?.['optionsPrice']) ?? 0);
+  const discountAmount = parseAmount(metadata?.['discountAmount']) ?? 0;
+  const computedTotal = basePrice + optionsPrice - discountAmount;
 
-    const optionsPrice = (() => {
-      if (booking.metadata?.['additionalOptions']) {
-        try {
-          const options =
-            typeof booking.metadata['additionalOptions'] === 'string'
-              ? JSON.parse(booking.metadata['additionalOptions'])
-              : booking.metadata['additionalOptions'];
-          if (Array.isArray(options)) {
-            return options.reduce((sum: number, opt: any) => {
-              const optPrice = typeof opt.price === 'number' ? opt.price : parseFloat(opt.price) || 0;
-              return sum + optPrice;
-            }, 0);
-          }
-        } catch {
-          // Ignorer les erreurs de parsing
-        }
-      }
-      return typeof booking.metadata?.['optionsPrice'] === 'number'
-        ? booking.metadata['optionsPrice']
-        : typeof booking.metadata?.['optionsPrice'] === 'string'
-          ? parseFloat(booking.metadata['optionsPrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-    })();
-
-    const discountAmount =
-      typeof booking.metadata?.['discountAmount'] === 'number'
-        ? booking.metadata['discountAmount']
-        : typeof booking.metadata?.['discountAmount'] === 'string'
-          ? parseFloat(booking.metadata['discountAmount'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-
-    unitPrice = basePrice + optionsPrice - discountAmount;
-  }
-
-  const quantity = 1;
-  const subtotal = unitPrice;
+  const subtotal = metadata?.['totalAmount'] ? (parseAmount(metadata['totalAmount']) ?? 0) : computedTotal;
   const tax = 0; // TVA à 0% pour les services numériques
   const total = subtotal + tax;
 
-  // Options supplémentaires
-  let additionalOptionsHTML = '';
-  if (booking.metadata?.['additionalOptions']) {
-    try {
-      const options =
-        typeof booking.metadata['additionalOptions'] === 'string'
-          ? JSON.parse(booking.metadata['additionalOptions'])
-          : booking.metadata['additionalOptions'];
+  // Lignes, en centimes pour que leur somme soit exactement le total affiché.
+  // La remise n'est détaillée que si elle est réellement déduite du total enregistré.
+  const subtotalCents = toCents(subtotal);
+  const discountCents =
+    discountAmount > 0 && toCents(computedTotal) === subtotalCents ? toCents(discountAmount) : 0;
+  const optionsCents = (options ?? []).reduce((sum, option) => sum + toCents(option.price), 0);
+  const detailedServiceCents = subtotalCents - optionsCents + discountCents;
+  // Options plus chères que le total (données incohérentes) : les citer sans montant
+  const optionsIncluded = detailedServiceCents < 0;
+  const serviceCents = optionsIncluded ? subtotalCents : detailedServiceCents;
+  const showDiscount = discountCents > 0 && !optionsIncluded;
 
-      if (Array.isArray(options) && options.length > 0) {
-        additionalOptionsHTML = options
-          .map(
-            (opt: any) => {
-              const optPrice = typeof opt.price === 'number' ? opt.price : parseFloat(opt.price) || 0;
-              return `
+  const quantity = 1;
+  const additionalOptionsHTML = (options ?? [])
+    .map(option => {
+      const price = optionsIncluded ? 'Inclus' : formatEuros(option.price);
+      return `
             <tr class="option-row">
-              <td class="option-desc">+ ${opt.label || opt.id || 'Option'}</td>
+              <td class="option-desc">+ ${option.label}</td>
               <td class="text-center">1</td>
-              <td class="text-right">${optPrice.toFixed(2).replace('.', ',')}€</td>
-              <td class="text-right">${optPrice.toFixed(2).replace('.', ',')}€</td>
+              <td class="text-right">${price}</td>
+              <td class="text-right">${price}</td>
             </tr>
           `;
-            },
-          )
-          .join('');
-      }
-    } catch (e) {
-      // Ignorer les erreurs de parsing
-    }
-  }
+    })
+    .join('');
+  const discountHTML = showDiscount
+    ? `
+            <tr class="option-row">
+              <td class="option-desc">Remise</td>
+              <td class="text-center">1</td>
+              <td class="text-right">-${formatEuros(discountCents / 100)}</td>
+              <td class="text-right">-${formatEuros(discountCents / 100)}</td>
+            </tr>
+          `
+    : '';
 
   // Informations de paiement Stripe (seront intégrées dans le footer)
   let paymentInfoHTML = '';
-  let hasStripePayment = false;
   if (stripeDetails) {
-    hasStripePayment = true;
     const cardInfo =
       stripeDetails.paymentMethod?.card?.brand && stripeDetails.paymentMethod?.card?.last4
         ? `${stripeDetails.paymentMethod.card.brand.toUpperCase()} •••• ${stripeDetails.paymentMethod.card.last4}`
@@ -225,15 +216,15 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           .invoice-container {
             background: white;
-            padding: 20mm;
+            padding: 15mm 20mm;
             min-height: 267mm;
           }
           .header {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            margin-bottom: 25px;
-            padding-bottom: 20px;
+            margin-bottom: 18px;
+            padding-bottom: 14px;
             border-bottom: 1px solid ${colors.border};
           }
           .brand-strip {
@@ -281,8 +272,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .parties-section {
             display: flex;
             justify-content: space-between;
-            margin: 30px 0;
-            padding: 20px 0;
+            margin: 18px 0;
+            padding: 14px 0;
             border-top: 1px solid ${colors.border};
             border-bottom: 1px solid ${colors.border};
           }
@@ -307,7 +298,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
             margin-bottom: 4px;
           }
           .items-section {
-            margin: 30px 0;
+            margin: 18px 0;
           }
           .items-table {
             width: 100%;
@@ -366,7 +357,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
             font-size: 8px;
           }
           .totals-section {
-            margin-top: 30px;
+            margin-top: 18px;
             display: flex;
             justify-content: flex-end;
           }
@@ -400,7 +391,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
             font-weight: 900;
           }
           .footer-section {
-            margin-top: 50px;
+            margin-top: 26px;
             display: flex;
             justify-content: space-between;
             gap: 40px;
@@ -434,8 +425,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
             margin-bottom: 3px;
           }
           .payment-section {
-            margin: 20px 0;
-            padding: 15px;
+            margin: 16px 0;
+            padding: 12px 15px;
             background: ${colors.soft};
             border-left: 3px solid ${colors.accent};
           }
@@ -538,10 +529,11 @@ function generateInvoiceHTML(data: InvoiceData): string {
                     ${serviceDescription ? `<div class="item-desc-small">${serviceDescription}</div>` : ''}
                   </td>
                   <td class="text-center">${quantity}</td>
-                  <td class="text-right">${unitPrice.toFixed(2).replace('.', ',')}€</td>
-                  <td class="text-right">${subtotal.toFixed(2).replace('.', ',')}€</td>
+                  <td class="text-right">${formatEuros(serviceCents / 100)}</td>
+                  <td class="text-right">${formatEuros(serviceCents / 100)}</td>
                 </tr>
                 ${additionalOptionsHTML}
+                ${discountHTML}
               </tbody>
             </table>
           </div>
@@ -551,45 +543,41 @@ function generateInvoiceHTML(data: InvoiceData): string {
             <div class="totals-container">
               <div class="total-row">
                 <span class="total-label">TOTAL HT:</span>
-                <span class="total-value">${subtotal.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(subtotal)}</span>
               </div>
               <div class="total-row">
                 <span class="total-label">TVA:</span>
-                <span class="total-value">${tax.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(tax)}</span>
               </div>
+              ${showDiscount ? '' : `
               <div class="total-row">
                 <span class="total-label">REMISE:</span>
                 <span class="total-value">-</span>
               </div>
+              `}
               <div class="total-row total-final">
                 <span class="total-label">TOTAL TTC:</span>
-                <span class="total-value">${total.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(total)}</span>
               </div>
             </div>
           </div>
 
           <!-- Footer Section -->
           <div class="footer-section">
+            ${stripeDetails ? `
             <div class="payment-info">
               <div class="footer-title">Règlement:</div>
               <div class="footer-content">
-                <p>Par virement bancaire:</p>
+                <p>Par carte bancaire via Stripe:</p>
                 <div class="bank-details">
-                  <div class="bank-detail-row">Banque: DiaspoMoney Bank</div>
-                  <div class="bank-detail-row">IBAN: FR76 XXXX XXXX XXXX XXXX XXXX XX</div>
-                  <div class="bank-detail-row">BIC: DIASFRPPXXX</div>
-                </div>
-                ${hasStripePayment ? `
-                <p style="margin-top: 10px;">Ou par carte bancaire via Stripe:</p>
-                <div class="bank-details">
-                  <div class="bank-detail-row">Transaction: ${stripeDetails?.paymentIntentId}</div>
-                  ${stripeDetails?.paymentMethod?.card ? `
+                  <div class="bank-detail-row">Transaction: ${stripeDetails.paymentIntentId}</div>
+                  ${stripeDetails.paymentMethod?.card ? `
                   <div class="bank-detail-row">Carte: ${stripeDetails.paymentMethod.card.brand?.toUpperCase()} •••• ${stripeDetails.paymentMethod.card.last4}</div>
                   ` : ''}
                 </div>
-                ` : ''}
               </div>
             </div>
+            ` : ''}
             <div class="terms-info">
               <div class="footer-title">Termes & Conditions</div>
               <div class="footer-content">
@@ -605,7 +593,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           </div>
           
           <!-- Branding Footer -->
-          <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid ${colors.accent}; text-align: center;">
+          <div style="margin-top: 22px; padding-top: 14px; border-top: 2px solid ${colors.accent}; text-align: center;">
             <p style="font-size: 10px; color: ${colors.heading}; font-weight: 600; margin-bottom: 5px;">
               ${companyInfo.name} - ${companyInfo.name === 'DiaspoMoney' ? 'Plateforme de services pour la diaspora' : ''}
             </p>
@@ -659,6 +647,21 @@ export async function generateInvoicePDF(data: InvoiceData): Promise<jsPDF> {
 
     // Si le contenu dépasse une page, diviser en plusieurs pages
     const pageHeight = 297; // A4 height in mm
+
+    // Léger dépassement : réduire pour tenir sur une page plutôt que d'en ajouter une presque vide
+    if (pdfHeight > pageHeight && pdfHeight <= pageHeight * MAX_SHRINK_TO_FIT_RATIO) {
+      const fittedWidth = (pdfWidth * pageHeight) / pdfHeight;
+      doc.addImage(
+        canvas.toDataURL('image/png'),
+        'PNG',
+        (pdfWidth - fittedWidth) / 2,
+        0,
+        fittedWidth,
+        pageHeight,
+      );
+      return doc;
+    }
+
     let heightLeft = pdfHeight;
     let position = 0;
 

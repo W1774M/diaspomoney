@@ -133,4 +133,61 @@ describe('facture PDF — branches', () => {
     });
     expect(empty).toContain('0,00');
   });
+
+  /** Montants des lignes du tableau et total TTC, en centimes. */
+  function amounts(html: string) {
+    const dom = new DOMParser().parseFromString(html, 'text/html');
+    const cents = (text: string | null | undefined) =>
+      Math.round(parseFloat((text ?? '').replace('€', '').replace(',', '.')) * 100);
+    const lines = [...dom.querySelectorAll('.items-table tbody tr')].map(row =>
+      cents(row.querySelector('td:last-child')?.textContent),
+    );
+    return { lines, total: cents(dom.querySelector('.total-final .total-value')?.textContent) };
+  }
+
+  it.each([
+    ['options comprises dans le total', { totalAmount: '60', basePrice: '50', additionalOptions: '[{"label":"Déplacement","price":10}]' }, [5000, 1000], 6000],
+    ['remise déduite du total', { totalAmount: 45, basePrice: 40, discountAmount: 5, additionalOptions: [{ price: 10 }] }, [4000, 1000, -500], 4500],
+    ['remise non déduite du total enregistré', { totalAmount: 50, basePrice: 40, discountAmount: 5, additionalOptions: [{ price: 10 }] }, [4000, 1000], 5000],
+    ['total calculé, avec centimes', { basePrice: 19.99, additionalOptions: [{ price: 0.1 }, { price: 0.2 }] }, [1999, 10, 20], 2029],
+    ['total illisible', { totalAmount: 'offert' }, [0], 0],
+  ])('fait totaliser les lignes au montant facturé : %s', async (_cas, metadata, lines, total) => {
+    const result = amounts(await htmlOf({ booking: booking(metadata), companyInfo: company }));
+    expect(result).toEqual({ lines, total });
+    expect(result.lines.reduce((sum, line) => sum + line, 0)).toBe(result.total);
+  });
+
+  it('cite sans montant des options plus chères que le total enregistré', async () => {
+    const html = await htmlOf({
+      booking: booking({ totalAmount: 20, additionalOptions: [{ label: 'Transport', price: 30 }] }),
+      companyInfo: company,
+    });
+    expect(html).toContain('Transport');
+    expect(html).toContain('Inclus');
+    expect(html).not.toContain('30,00');
+    expect(amounts(html)).toMatchObject({ total: 2000 });
+  });
+
+  it('n’imprime aucune coordonnée bancaire, et le règlement seulement si Stripe', async () => {
+    const unpaid = await htmlOf({ booking: booking({ totalAmount: 60 }), companyInfo: company });
+    expect(unpaid).not.toContain('Règlement:');
+    const paid = await htmlOf({
+      booking: booking({ totalAmount: 60 }),
+      companyInfo: company,
+      stripeDetails: { paymentIntentId: 'pi_y', amount: 6000, currency: 'eur', status: 'succeeded', created: 1 },
+    });
+    expect(paid).toContain('Règlement:');
+    expect(paid).toContain('Transaction: pi_y');
+    for (const html of [unpaid, paid]) expect(html).not.toMatch(/IBAN|BIC|virement|DiaspoMoney Bank/i);
+  });
+
+  it('réduit un léger dépassement pour tenir sur une page', async () => {
+    html2canvas.mockResolvedValueOnce({ height: 1200, width: 794, toDataURL: () => 'data:image/png;base64,xx' });
+    const doc = await generateInvoicePDF({ booking: booking({ totalAmount: 60 }), companyInfo: company });
+    expect(doc.addPage).not.toHaveBeenCalled();
+    const [, , x, y, width, height] = vi.mocked(doc.addImage).mock.calls[0] as unknown as number[];
+    expect([y, height]).toEqual([0, 297]);
+    expect(width).toBeLessThan(210);
+    expect(x! * 2 + width!).toBeCloseTo(210);
+  });
 });
