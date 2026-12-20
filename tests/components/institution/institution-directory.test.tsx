@@ -85,7 +85,8 @@ describe('InstitutionDirectory', () => {
     expect(section).toBeDefined();
     render(<InstitutionDirectory section={section!} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Mes professeurs' })).toBeInTheDocument();
-    expect(await screen.findByRole('status')).toHaveTextContent('Aucun professeur enregistré.');
+    // Ne pas cibler role=status seul : le chargement partage ce rôle (« Chargement… »).
+    expect(await screen.findByText('Aucun professeur enregistré.')).toBeInTheDocument();
   });
 
   it('affiche une personne enregistrée et permet d’en ajouter', async () => {

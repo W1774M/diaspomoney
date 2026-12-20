@@ -139,4 +139,68 @@ describe('RoleSpecificStats', () => {
     render(<RoleSpecificStats />);
     expect(screen.getByText('stats-individual')).toBeInTheDocument();
   });
+
+  it('retombe sur client, institution, CSM, admin et super-admin hors dashboard dédié', () => {
+    path.current = '/accueil';
+    auth.isProvider = () => false;
+    auth.isCustomer = () => true;
+    hooks.customer = { spent: 9 };
+    hooks.individual = null;
+    const customer = render(<RoleSpecificStats />);
+    expect(screen.getByText('stats-customer')).toBeInTheDocument();
+    customer.unmount();
+
+    hooks.customer = null;
+    hooks.institution = { beds: 2 };
+    auth.isProvider = () => true;
+    auth.user = { roles: ['PROVIDER'], providerInfo: { type: 'INSTITUTION' } };
+    const institution = render(<RoleSpecificStats />);
+    expect(screen.getByText('stats-institution')).toBeInTheDocument();
+    institution.unmount();
+
+    hooks.institution = null;
+    hooks.csm = { queue: 3 };
+    auth.isProvider = () => false;
+    auth.isCSM = () => true;
+    auth.user = { roles: ['CSM'] };
+    const csm = render(<RoleSpecificStats />);
+    expect(screen.getByText('stats-csm')).toBeInTheDocument();
+    csm.unmount();
+
+    hooks.csm = null;
+    hooks.admin = { users: 4 };
+    auth.isCSM = () => false;
+    auth.isAdmin = () => true;
+    auth.user = { roles: ['ADMIN'] };
+    const admin = render(<RoleSpecificStats />);
+    expect(screen.getByText('stats-admin')).toBeInTheDocument();
+    admin.unmount();
+
+    hooks.admin = null;
+    hooks.superAdmin = { all: true };
+    auth.user = { roles: ['SUPERADMIN'] };
+    render(<RoleSpecificStats />);
+    expect(screen.getByText(/stats-super/)).toBeInTheDocument();
+  });
+
+  it('reste vide sur dashboard provider/admin sans stats correspondantes', () => {
+    path.current = '/dashboard/provider';
+    auth.isProvider = () => true;
+    auth.user = { roles: ['PROVIDER'], providerInfo: { type: 'INSTITUTION' } };
+    hooks.customer = null;
+    hooks.individual = null;
+    hooks.institution = null;
+    const provider = render(<RoleSpecificStats />);
+    expect(provider.container).toBeEmptyDOMElement();
+    provider.unmount();
+
+    path.current = '/dashboard/admin';
+    auth.isProvider = () => false;
+    auth.isAdmin = () => true;
+    auth.user = { roles: ['ADMIN'] };
+    hooks.superAdmin = null;
+    hooks.admin = null;
+    const admin = render(<RoleSpecificStats />);
+    expect(admin.container).toBeEmptyDOMElement();
+  });
 });

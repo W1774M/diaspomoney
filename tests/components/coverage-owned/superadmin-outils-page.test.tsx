@@ -63,6 +63,8 @@ describe('Page des outils super-admin', () => {
     vi.mocked(fetch).mockImplementation(
       () =>
         new Promise(resolve => {
+          // Strict Mode / re-fetch : résoudre tout de suite si la réponse est déjà prête,
+          // sinon empiler pour le déblocage unique ci-dessous.
           if (prete) {
             resolve(prete);
             return;
@@ -75,8 +77,12 @@ describe('Page des outils super-admin', () => {
     await waitFor(() => expect(enAttente.length).toBeGreaterThan(0));
     prete = await reponse({ tools: outils });
     enAttente.splice(0).forEach(resolve => resolve(prete as Response));
+    // Strict Mode : tout fetch ultérieur reçoit la même réponse.
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(prete as Response));
 
-    expect(await screen.findByRole('heading', { name: 'Infrastructure & base de données' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Infrastructure & base de données' }, { timeout: 10000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Monitoring' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Services externes' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Code & déploiement' })).not.toBeInTheDocument();
