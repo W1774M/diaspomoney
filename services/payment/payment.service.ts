@@ -606,6 +606,7 @@ export class PaymentService {
             currency: evaluation.currency,
             paymentStatus: evaluation.paymentStatus,
             createdAt: paymentIntent.created,
+            promotionCode: paymentIntent.metadata?.['promotionCode'],
           },
           ...(evaluation.error ? { error: evaluation.error } : {}),
         };

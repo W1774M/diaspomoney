@@ -25,7 +25,7 @@ import { transactionService } from '@/services/transaction/transaction.service';
 import { invoiceService } from '@/services/invoice/invoice.service';
 import { PaymentService } from '@/services/payment/payment.service';
 import { bookingService } from '@/services/booking/booking.service';
-import { findPromotionCode } from '@/services/promotion/promotion-code.service';
+import { findPromotionCode, recordPromotionCodeUsage } from '@/services/promotion/promotion-code.service';
 import { computePromotionDiscount } from '@/lib/promotion-discount';
 import { bookingMapper } from '@/lib/mappers';
 import { dispatchFacadeNotification } from '@/facades/_shared/dispatchNotification';
@@ -136,10 +136,17 @@ export class ServiceBookingFacade
         discountPercentage: _discountPercentage,
         ...metadataWithoutPromotion
       } = data.metadata || {};
-      const promotion =
+      let promotion =
         typeof requestedCode === 'string' && requestedCode.trim()
           ? await findPromotionCode(requestedCode)
           : null;
+      // Code épuisé : la remise reste due si le serveur l'avait accepté à la création du paiement
+      if (promotion?.isExhausted && data.paymentIntentId) {
+        const payment = await this.paymentService.verifyPaymentProof(data.paymentIntentId, {
+          acceptProcessing: true,
+        });
+        if (payment.metadata?.['promotionCode'] !== promotion.label) promotion = null;
+      }
       const { discountAmount, totalAmount } = computePromotionDiscount(
         subtotal,
         promotion?.percentage ?? 0,
@@ -326,6 +333,19 @@ export class ServiceBookingFacade
           success: false,
           error: bookingResult.error || 'Échec de la création de la réservation',
         };
+      }
+
+      if (promotion) {
+        try {
+          await recordPromotionCodeUsage(promotion.id, data.paymentIntentId);
+        } catch (usageError) {
+          // Le client a payé et sa réservation existe : un compteur en échec ne doit pas l'annuler
+          logger.error(
+            { error: usageError, promotionCode: promotion.label, paymentIntentId: data.paymentIntentId },
+            'Failed to record promotion code usage',
+          );
+          Sentry.captureException(usageError);
+        }
       }
 
       // POC coss Scheduling : confirmer le créneau après paiement + booking local

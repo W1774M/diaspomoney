@@ -80,8 +80,9 @@ export function StripeCheckout(props: StripeCheckoutProps) {
     onError,
   } = props;
   // Un PaymentIntent débite le montant de sa création : il ne vaut que pour ce montant.
-  // Si le total change (code promotionnel), on en crée un autre.
-  const amountKey = `${amountInMinorUnit}:${currency}`;
+  // Si le total ou le code promotionnel change, on en crée un autre : le serveur inscrit
+  // sur le paiement le code qu'il a accepté.
+  const amountKey = `${amountInMinorUnit}:${currency}:${metadata?.["promotionCode"] ?? ""}`;
   const [intent, setIntent] = useState<{ clientSecret: string; amountKey: string } | null>(null);
   const clientSecret = intent?.amountKey === amountKey ? intent.clientSecret : null;
   const [error, setError] = useState<string | null>(null);

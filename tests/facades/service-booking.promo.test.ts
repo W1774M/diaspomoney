@@ -4,10 +4,10 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ retrieve: vi.fn(), findOne: vi.fn() }));
+const h = vi.hoisted(() => ({ retrieve: vi.fn(), findOne: vi.fn(), updateOne: vi.fn() }));
 vi.mock('@/lib/stripe-server', () => ({ getStripe: () => ({ paymentIntents: { retrieve: h.retrieve } }) }));
 vi.mock('@/lib/mongodb', async original => ({ ...(await original<object>()), default: vi.fn() }));
-vi.mock('@/models/PromotionCode', () => ({ default: { findOne: h.findOne } }));
+vi.mock('@/models/PromotionCode', () => ({ default: { findOne: h.findOne, updateOne: h.updateOne } }));
 vi.mock('@/services/booking/booking.service');
 vi.mock('@/services/transaction/transaction.service');
 vi.mock('@/services/invoice/invoice.service');
@@ -36,9 +36,10 @@ const data = {
 };
 
 const PAID_AT = new Date('2026-06-15T12:00:00Z');
-const paid = (amount: number) =>
+const paid = (amount: number, acceptedCode?: string) =>
   h.retrieve.mockResolvedValue({
     id: 'pi_1', status: 'succeeded', amount, currency: 'eur', created: PAID_AT.getTime() / 1000,
+    metadata: acceptedCode ? { promotionCode: acceptedCode } : {},
   });
 const code = (over = {}) =>
   h.findOne.mockResolvedValue({
@@ -95,6 +96,34 @@ it.each([
   expect(savedMetadata()).toMatchObject({ totalAmount: '100' });
   expect(savedMetadata()).not.toHaveProperty('discountAmount');
   expect(savedMetadata()).not.toHaveProperty('promotionCode');
+  expect(h.updateOne).not.toHaveBeenCalled();
+});
+
+it('honore et compte un code épuisé depuis le paiement', async () => {
+  code({ usageCount: 3, maxUsage: 3 });
+  paid(9000, 'ECOLE');
+  expect((await run()).success).toBe(true);
+  expect(savedMetadata()).toMatchObject({ totalAmount: '90', promotionCode: 'ECOLE' });
+  expect(h.updateOne).toHaveBeenCalledTimes(1);
+});
+
+it('n’honore pas un code épuisé si le paiement a été accepté avec un autre code', async () => {
+  code({ usageCount: 3, maxUsage: 3 });
+  paid(9000, 'AUTRE');
+  expect(await run()).toMatchObject({ success: false, error: MISMATCH });
+});
+
+it('ne compte rien si la réservation échoue', async () => {
+  vi.mocked(bookingService.createBooking).mockRejectedValue(new Error('base indisponible'));
+  paid(9000);
+  expect((await run()).success).toBe(false);
+  expect(h.updateOne).not.toHaveBeenCalled();
+});
+
+it('garde la réservation payée si le compteur échoue', async () => {
+  h.updateOne.mockRejectedValueOnce(new Error('base indisponible'));
+  paid(9000);
+  expect((await run()).success).toBe(true);
 });
 
 it('honore un code expiré depuis le paiement', async () => {

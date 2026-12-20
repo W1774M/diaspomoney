@@ -44,6 +44,7 @@ vi.mock('react-international-phone', () => ({
 
 /** Montants (centimes) des PaymentIntents créés, dans l'ordre. cs_N désigne le N-ième. */
 let intents: number[];
+let intentCodes: (string | undefined)[];
 let booked: any;
 
 beforeEach(() => {
@@ -52,6 +53,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubEnv('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'pk_test_123');
   intents = [];
+  intentCodes = [];
   booked = undefined;
   h.confirmPayment.mockResolvedValue({ paymentIntent: { id: 'pi_1', status: 'succeeded' } });
   vi.mocked(global.fetch).mockImplementation(async (input, init) => {
@@ -60,12 +62,13 @@ beforeEach(() => {
     let data: unknown = { success: true, bookingId: 'b1' };
     if (url === '/api/payments/create-intent') {
       intents.push(body.amount);
+      intentCodes.push(body.metadata.promotionCode);
       data = { clientSecret: `cs_${intents.length}`, paymentIntentId: `pi_${intents.length}` };
     }
     if (url === '/api/promotion-codes/validate') {
       data = {
         success: true, valid: true,
-        code: { _id: 'pc1', label: 'ECOLE', percentage: 10 },
+        code: { _id: 'pc1', label: body.label, percentage: 10 },
         discount: { percentage: 10, amount: body.amount / 10 },
       };
     }
@@ -94,8 +97,8 @@ async function toPayment() {
   await screen.findByTestId('elements');
 }
 
-async function applyCode() {
-  fireEvent.change(screen.getByPlaceholderText('Entrez votre code promotionnel'), { target: { value: 'ecole' } });
+async function applyCode(code = 'ecole') {
+  fireEvent.change(screen.getByPlaceholderText('Entrez votre code promotionnel'), { target: { value: code } });
   await click(/Appliquer/);
 }
 
@@ -110,6 +113,7 @@ it('code saisi à l’étape paiement → 90 € affichés et débités', async 
   expect(screen.getByText('90.00€')).toBeInTheDocument();
 
   expect(intents).toEqual([10000, 9000]);
+  expect(intentCodes).toEqual([undefined, 'ECOLE']);
   expect(chargedCents()).toBe(9000);
 
   await act(async () => { fireEvent.click(pay); });
@@ -153,4 +157,14 @@ it('verrouille le code pendant le débit', async () => {
   const pay = await screen.findByRole('button', { name: /Payer 100€/ });
   await act(async () => { fireEvent.click(pay); });
   expect(screen.getByPlaceholderText('Entrez votre code promotionnel')).toBeDisabled();
+});
+
+
+it('recrée le paiement quand un autre code donne la même remise', async () => {
+  await toPayment();
+  await applyCode();
+  await applyCode('autre');
+  await screen.findByTestId('elements');
+  expect(chargedCents()).toBe(9000);
+  expect(intentCodes[Number(screen.getByTestId('elements').dataset['secret']!.slice(3)) - 1]).toBe('AUTRE');
 });

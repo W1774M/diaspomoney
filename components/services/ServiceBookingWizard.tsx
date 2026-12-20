@@ -1537,7 +1537,7 @@ export function ServiceBookingWizard({
 
                 {/* Conteneur pour Stripe avec bouton Précédent */}
                 <StripeCheckout
-                  amountInMinorUnit={Math.round(state.totalAmount * 100)}
+                  amountInMinorUnit={Math.round(discountedTotal * 100)}
                   currency={CURRENCIES.EUR.code}
                   customerEmail={state.clientInfo.email || ""}
                   metadata={{
@@ -1546,6 +1546,7 @@ export function ServiceBookingWizard({
                     serviceLabel: state.selectedService?.label || "",
                     clinicId: state.selectedClinic?.id || "",
                     clinicName: state.selectedClinic?.name || "",
+                    ...(promotionCodeData && { promotionCode: promotionCodeData.label }),
                   }}
                   disabled={validatingCode}
                   onSubmittingChange={setPaymentSubmitting}
