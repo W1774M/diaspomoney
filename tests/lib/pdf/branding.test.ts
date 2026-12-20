@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DIASPOMONEY_BRANDING,
   applyJSPDFBranding,
   generateJSPDFFooter,
   generatePDFKitFooter,
@@ -57,8 +58,25 @@ describe('marque des PDF', () => {
 
     const pdf = jsPdf();
     expect(applyJSPDFBranding(pdf)).toBe(40);
+    expect(pdf.setFillColor).toHaveBeenCalledWith('#C25100');
     generateJSPDFFooter(pdf, 2);
     expect(pdf.text).toHaveBeenCalled();
     expect(pdf.line).toHaveBeenCalled();
+  });
+
+  it('suit la charte orange et le logo lisible sur fond blanc', () => {
+    expect(DIASPOMONEY_BRANDING.colors).toMatchObject({
+      primary: '#C25100',
+      accent: '#F97015',
+      heading: '#A84600',
+      soft: '#FFF3EB',
+      background: '#FDF8F3',
+      text: '#1C1917',
+    });
+    expect(DIASPOMONEY_BRANDING.logoPath).toBe('/img/diaspo/Logo_DispoMoney_horiz.webp');
+
+    const doc = kit();
+    generatePDFKitHeader(doc);
+    expect(doc['fill']).toHaveBeenCalledWith('#C25100');
   });
 });

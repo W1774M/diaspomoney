@@ -56,6 +56,9 @@ describe('facture PDF — branches', () => {
     expect(html).toContain('Client');
     expect(html).toContain('Service');
     expect(html).toContain('FAC-2026-994390AB');
+    expect(html).toContain('Logo_DispoMoney_horiz.webp');
+    expect(html).toContain('#F97015');
+    expect(html).not.toMatch(/#667eea|#764ba2/i);
     expect(html).toContain('www.diaspomoney.fr');
     expect(html).not.toContain('Plateforme de services');
     expect(html).not.toContain('Transaction ID');

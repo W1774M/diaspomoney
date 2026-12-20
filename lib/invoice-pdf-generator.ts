@@ -6,6 +6,7 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import type { BookingResponse } from '@/lib/mappers/booking.mapper';
+import { DIASPOMONEY_BRANDING } from '@/lib/pdf/branding';
 
 export interface StripePaymentDetails {
   paymentIntentId: string;
@@ -50,6 +51,7 @@ export interface InvoiceData {
  */
 function generateInvoiceHTML(data: InvoiceData): string {
   const { booking, stripeDetails, companyInfo } = data;
+  const { colors, logoPath, logoDimensions } = DIASPOMONEY_BRANDING;
 
   // Formater les dates
   const issueDate = new Date(booking.createdAt).toLocaleDateString('fr-FR', {
@@ -215,8 +217,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            color: #000000;
-            background: #FAFAFA;
+            color: ${colors.text};
+            background: ${colors.background};
             padding: 15mm;
             width: 210mm;
             min-height: 297mm;
@@ -232,44 +234,27 @@ function generateInvoiceHTML(data: InvoiceData): string {
             align-items: flex-start;
             margin-bottom: 25px;
             padding-bottom: 20px;
-            border-bottom: 1px solid #E5E7EB;
+            border-bottom: 1px solid ${colors.border};
           }
-          .company-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 12px;
-            padding: 15px 20px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border-radius: 8px;
-            margin-left: -20px;
-            margin-right: -20px;
-            margin-top: -20px;
+          .brand-strip {
+            /* Placé dans la marge haute : n'allonge pas la page */
+            height: 6px;
+            margin-top: -30px;
+            margin-bottom: 24px;
+            background: linear-gradient(135deg, ${colors.accent} 0%, ${colors.primary} 100%);
+            border-radius: 3px;
           }
           .company-logo {
-            font-size: 28px;
-            font-weight: 900;
-            color: #FFFFFF;
-            letter-spacing: -1px;
-          }
-          .company-dot {
-            width: 8px;
-            height: 8px;
-            background: #FF6B35;
-            border-radius: 50%;
-            margin-top: 4px;
-          }
-          .company-name {
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 2px;
-            color: #FFFFFF;
-            text-transform: uppercase;
+            display: block;
+            width: ${logoDimensions.width}px;
+            height: ${logoDimensions.height}px;
+            /* Compense la marge transparente de l'image */
+            margin: -10px 0 -4px -10px;
           }
           .company-info {
             font-size: 9px;
             line-height: 1.8;
-            color: #6B7280;
+            color: ${colors.textLight};
             margin-top: 8px;
           }
           .invoice-title-section {
@@ -278,14 +263,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .invoice-title {
             font-size: 36px;
             font-weight: 900;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 15px;
             letter-spacing: 1px;
           }
           .invoice-details {
             font-size: 9px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .invoice-detail-row {
             margin-bottom: 3px;
@@ -298,8 +283,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
             justify-content: space-between;
             margin: 30px 0;
             padding: 20px 0;
-            border-top: 1px solid #E5E7EB;
-            border-bottom: 1px solid #E5E7EB;
+            border-top: 1px solid ${colors.border};
+            border-bottom: 1px solid ${colors.border};
           }
           .party {
             flex: 1;
@@ -307,7 +292,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .party-title {
             font-size: 9px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 12px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -315,7 +300,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .party-details {
             font-size: 8px;
             line-height: 2;
-            color: #000000;
+            color: ${colors.text};
           }
           .party-name {
             font-weight: 600;
@@ -330,14 +315,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
             margin-top: 15px;
           }
           .items-table thead {
-            border-bottom: 1px solid #000000;
+            border-bottom: 1px solid ${colors.accent};
           }
           .items-table th {
             padding: 10px 8px;
             text-align: left;
             font-size: 8px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
             text-transform: uppercase;
             letter-spacing: 0.5px;
             text-decoration: underline;
@@ -349,12 +334,12 @@ function generateInvoiceHTML(data: InvoiceData): string {
             text-align: center;
           }
           .items-table tbody tr {
-            border-bottom: 1px solid #E5E7EB;
+            border-bottom: 1px solid ${colors.border};
           }
           .items-table td {
             padding: 12px 8px;
             font-size: 9px;
-            color: #000000;
+            color: ${colors.text};
             vertical-align: top;
           }
           .items-table td.text-right {
@@ -368,16 +353,16 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           .item-desc-small {
             font-size: 8px;
-            color: #6B7280;
+            color: ${colors.textLight};
             margin-top: 4px;
             font-style: italic;
           }
           .option-row {
-            background: #FAFAFA;
+            background: ${colors.background};
           }
           .option-desc {
             padding-left: 15px;
-            color: #4B5563;
+            color: ${colors.textLight};
             font-size: 8px;
           }
           .totals-section {
@@ -397,21 +382,21 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           .total-label {
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
           }
           .total-value {
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
           }
           .total-final {
             margin-top: 10px;
             padding-top: 10px;
-            border-top: 1px solid #000000;
+            border-top: 1px solid ${colors.accent};
             font-size: 11px;
           }
           .total-final .total-label,
           .total-final .total-value {
-            color: #FF6B35;
+            color: ${colors.heading};
             font-weight: 900;
           }
           .footer-section {
@@ -420,7 +405,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
             justify-content: space-between;
             gap: 40px;
             padding-top: 20px;
-            border-top: 1px solid #E5E7EB;
+            border-top: 1px solid ${colors.border};
           }
           .payment-info,
           .terms-info {
@@ -429,7 +414,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .footer-title {
             font-size: 9px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 10px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -437,7 +422,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .footer-content {
             font-size: 8px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .footer-content p {
             margin-bottom: 4px;
@@ -451,23 +436,23 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .payment-section {
             margin: 20px 0;
             padding: 15px;
-            background: #FFF5F0;
-            border-left: 3px solid #FF6B35;
+            background: ${colors.soft};
+            border-left: 3px solid ${colors.accent};
           }
           .payment-section-title {
             font-size: 9px;
             font-weight: 700;
             margin-bottom: 8px;
-            color: #000000;
+            color: ${colors.heading};
             text-transform: uppercase;
           }
           .payment-details {
             font-size: 8px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .status-succeeded {
-            color: #059669;
+            color: ${colors.success};
             font-weight: 700;
           }
         </style>
@@ -475,13 +460,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
       <body>
         <div class="invoice-container">
           <!-- Header -->
+          <div class="brand-strip"></div>
           <div class="header">
             <div>
-              <div class="company-brand">
-                <span class="company-logo">DM</span>
-                <span class="company-dot"></span>
-                <span class="company-name">DIASPOMONEY</span>
-              </div>
+              <img class="company-logo" src="${logoPath}" alt="DiaspoMoney" width="${logoDimensions.width}" height="${logoDimensions.height}">
               <div class="company-info">
                 ${companyInfo.phone ? `Tél: ${companyInfo.phone}<br>` : ''}
                 Email: ${companyInfo.email}<br>
@@ -614,7 +596,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
                 <p>En cas de retard de paiement, des pénalités de retard au taux de trois fois le taux d'intérêt légal seront appliquées, ainsi qu'une indemnité forfaitaire pour frais de recouvrement de 40 euros.</p>
                 <p style="margin-top: 8px;">Pour les conditions générales, consultez notre site web: <strong>www.diaspomoney.fr</strong></p>
                 ${booking.metadata?.['notes'] || booking.metadata?.['additionalNotes'] ? `
-                <p style="margin-top: 10px; font-style: italic; color: #6B7280;">
+                <p style="margin-top: 10px; font-style: italic; color: ${colors.textLight};">
                   ${(booking.metadata?.['notes'] || booking.metadata?.['additionalNotes']) as string}
                 </p>
                 ` : ''}
@@ -623,11 +605,11 @@ function generateInvoiceHTML(data: InvoiceData): string {
           </div>
           
           <!-- Branding Footer -->
-          <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #667eea; text-align: center;">
-            <p style="font-size: 10px; color: #667eea; font-weight: 600; margin-bottom: 5px;">
+          <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid ${colors.accent}; text-align: center;">
+            <p style="font-size: 10px; color: ${colors.heading}; font-weight: 600; margin-bottom: 5px;">
               ${companyInfo.name} - ${companyInfo.name === 'DiaspoMoney' ? 'Plateforme de services pour la diaspora' : ''}
             </p>
-            <p style="font-size: 8px; color: #6B7280;">
+            <p style="font-size: 8px; color: ${colors.textLight};">
               ${companyInfo.email} | ${companyInfo.website || 'www.diaspomoney.fr'}
             </p>
           </div>
