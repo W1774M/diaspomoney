@@ -14,6 +14,7 @@ import { bookingEvents, paymentEvents } from '@/lib/events';
 import { childLogger } from '@/lib/logger';
 import { bookingService } from '@/services/booking/booking.service';
 import { emailService } from '@/services/email/email.service';
+import { bookingConfirmationTemplate } from '@/lib/email/templates';
 import { issueInvoiceForPaidBooking } from '@/services/booking/booking-invoice';
 import {
   paymentService,
@@ -443,36 +444,15 @@ export class ConfirmBookingPaymentService {
     reservationNumber: string,
     paymentRef: string,
   ): Promise<boolean> {
-    const emailSubject = `Confirmation de réservation - ${reservationNumber} - DiaspoMoney`;
-    const serviceName = ctx.serviceName || 'N/A';
-    const providerName = ctx.providerName || 'N/A';
-    const formattedDate = ctx.formattedDate || 'Non spécifié';
-    const requesterName = ctx.requesterName || 'Client';
-
-    const emailHTML = `
-<!DOCTYPE html>
-<html lang="fr">
-<head><meta charset="UTF-8"><title>Confirmation</title></head>
-<body>
-  <h1>Confirmation de réservation</h1>
-  <p>Numéro : ${reservationNumber}</p>
-  <p>Date : ${formattedDate}</p>
-  <p>Service : ${serviceName}</p>
-  <p>Prestataire : ${providerName}</p>
-  <p>Prix : ${ctx.amount} ${ctx.currency}</p>
-  <p>Statut : Paiement confirmé (Stripe)</p>
-  <p>Réf. paiement : ${paymentRef}</p>
-</body>
-</html>`;
-
-    const emailText = `
-Confirmation de réservation - ${reservationNumber}
-Bonjour ${requesterName},
-Service : ${serviceName}
-Prestataire : ${providerName}
-Prix : ${ctx.amount} ${ctx.currency}
-Réf. paiement : ${paymentRef}
-`;
+    const { subject, html, text } = bookingConfirmationTemplate({
+      name: ctx.requesterName || 'Client',
+      reservationNumber,
+      serviceName: ctx.serviceName || 'N/A',
+      providerName: ctx.providerName || 'N/A',
+      date: ctx.formattedDate || 'Non spécifié',
+      price: `${ctx.amount} ${ctx.currency}`,
+      paymentRef,
+    });
 
     const promises: Promise<boolean>[] = [];
     const contactEmail =
@@ -481,30 +461,24 @@ Réf. paiement : ${paymentRef}
       'contact@diaspomoney.fr';
 
     if (contactEmail) {
-      this.assertEmailDispatch(contactEmail, emailSubject, {
-        html: emailHTML,
-        text: emailText,
-      });
+      this.assertEmailDispatch(contactEmail, subject, { html, text });
       promises.push(
         emailService.sendCustomEmail(
           contactEmail,
-          emailSubject,
-          emailHTML,
-          emailText,
+          subject,
+          html,
+          text,
         ),
       );
     }
     if (ctx.requesterEmail) {
-      this.assertEmailDispatch(ctx.requesterEmail, emailSubject, {
-        html: emailHTML,
-        text: emailText,
-      });
+      this.assertEmailDispatch(ctx.requesterEmail, subject, { html, text });
       promises.push(
         emailService.sendCustomEmail(
           ctx.requesterEmail,
-          emailSubject,
-          emailHTML,
-          emailText,
+          subject,
+          html,
+          text,
         ),
       );
     }

@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { sendEmail } from '@/lib/email/resend';
+import { supportRequestTemplate } from '@/lib/email/templates';
 import { LEGAL_ENTITY } from '@/lib/legal/company';
 import { childLogger } from '@/lib/logger';
 import { getRedisClient } from '@/lib/redis/redis-client';
@@ -22,9 +23,6 @@ const log = childLogger({ route: 'api/support/contact' });
 
 export const SUPPORT_CONTACT_LIMIT = 5;
 const WINDOW_SECONDS = 60 * 60;
-
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function clientIp(request: NextRequest): string {
   return (
@@ -76,22 +74,21 @@ export async function POST(request: NextRequest) {
   const urgency = SUPPORT_URGENCIES[data.urgency];
   const category = SUPPORT_CATEGORIES[data.category];
   const contact = process.env['EMAIL_CONTACT'] || LEGAL_ENTITY.email;
-  const lines: Array<[string, string]> = [
-    ['Urgence', urgency],
-    ['Catégorie', category],
-    ['E-mail', data.userEmail],
-    ...(data.userPhone ? ([['Téléphone', data.userPhone]] as Array<[string, string]>) : []),
-  ];
+  const email = supportRequestTemplate(
+    `[Support ${data.urgency === 'high' ? 'CRITIQUE' : urgency}] ${category} — ${data.userEmail}`,
+    [
+      { label: 'Urgence', value: urgency },
+      { label: 'Catégorie', value: category },
+      { label: 'E-mail', value: data.userEmail },
+      ...(data.userPhone ? [{ label: 'Téléphone', value: data.userPhone }] : []),
+    ],
+    data.message,
+  );
 
   const sent = await sendEmail({
     to: contact,
     replyTo: data.userEmail,
-    subject: `[Support ${data.urgency === 'high' ? 'CRITIQUE' : urgency}] ${category} — ${data.userEmail}`,
-    html: `<h2>Demande de support (page /support)</h2>
-<ul>${lines.map(([k, v]) => `<li><strong>${k}</strong> : ${escapeHtml(v)}</li>`).join('')}</ul>
-<p style="white-space:pre-wrap">${escapeHtml(data.message)}</p>
-<p>Répondez directement à cet e-mail pour écrire au demandeur.</p>`,
-    text: `Demande de support (page /support)\n${lines.map(([k, v]) => `${k} : ${v}`).join('\n')}\n\n${data.message}`,
+    ...email,
     tags: [
       { name: 'type', value: 'support_contact' },
       { name: 'urgency', value: data.urgency },
