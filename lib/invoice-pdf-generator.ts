@@ -6,6 +6,7 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import type { BookingResponse } from '@/lib/mappers/booking.mapper';
+import { escapeHtml } from '@/lib/email/templates/layout';
 import { DIASPOMONEY_BRANDING } from '@/lib/pdf/branding';
 
 export interface StripePaymentDetails {
@@ -84,7 +85,10 @@ function parseInvoiceOptions(raw: unknown): Array<{ label: string; price: number
 }
 
 /**
- * Génère le template HTML de la facture
+ * Génère le template HTML de la facture.
+ *
+ * Ce HTML est injecté dans le document de l'application (innerHTML) : toute donnée
+ * variable doit y passer par `escapeHtml`.
  */
 function generateInvoiceHTML(data: InvoiceData): string {
   const { booking, stripeDetails, companyInfo } = data;
@@ -155,7 +159,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
       const price = optionsIncluded ? 'Inclus' : formatEuros(option.price);
       return `
             <tr class="option-row">
-              <td class="option-desc">+ ${option.label}</td>
+              <td class="option-desc">+ ${escapeHtml(option.label)}</td>
               <td class="text-center">1</td>
               <td class="text-right">${price}</td>
               <td class="text-right">${price}</td>
@@ -183,10 +187,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
         : 'Carte bancaire';
 
     paymentInfoHTML = `
-      <p><strong>Transaction ID:</strong> ${stripeDetails.paymentIntentId}</p>
-      <p><strong>Moyen de paiement:</strong> ${cardInfo}</p>
+      <p><strong>Transaction ID:</strong> ${escapeHtml(stripeDetails.paymentIntentId)}</p>
+      <p><strong>Moyen de paiement:</strong> ${escapeHtml(cardInfo)}</p>
       ${paymentDate ? `<p><strong>Date de paiement:</strong> ${paymentDate}</p>` : ''}
-      <p><strong>Statut:</strong> <span class="status-${stripeDetails.status}">${stripeDetails.status === 'succeeded' ? 'Payé' : stripeDetails.status}</span></p>
+      <p><strong>Statut:</strong> <span class="status-${escapeHtml(stripeDetails.status)}">${stripeDetails.status === 'succeeded' ? 'Payé' : escapeHtml(stripeDetails.status)}</span></p>
     `;
   }
 
@@ -460,19 +464,19 @@ function generateInvoiceHTML(data: InvoiceData): string {
             <div>
               <img class="company-logo" src="${logoPath}" alt="DiaspoMoney" width="${logoDimensions.width}" height="${logoDimensions.height}">
               <div class="company-info">
-                ${companyInfo.phone ? `Tél: ${companyInfo.phone}<br>` : ''}
-                Email: ${companyInfo.email}<br>
-                ${companyInfo.address}<br>
-                ${companyInfo.postalCode} ${companyInfo.city}, ${companyInfo.country}<br>
-                ${companyInfo.siret ? `SIRET: ${companyInfo.siret}<br>` : ''}
-                ${companyInfo.vatNumber ? `TVA: ${companyInfo.vatNumber}` : ''}
+                ${companyInfo.phone ? `Tél: ${escapeHtml(companyInfo.phone)}<br>` : ''}
+                Email: ${escapeHtml(companyInfo.email)}<br>
+                ${escapeHtml(companyInfo.address)}<br>
+                ${escapeHtml(companyInfo.postalCode)} ${escapeHtml(companyInfo.city)}, ${escapeHtml(companyInfo.country)}<br>
+                ${companyInfo.siret ? `SIRET: ${escapeHtml(companyInfo.siret)}<br>` : ''}
+                ${companyInfo.vatNumber ? `TVA: ${escapeHtml(companyInfo.vatNumber)}` : ''}
               </div>
             </div>
             <div class="invoice-title-section">
               <div class="invoice-title">FACTURE</div>
               <div class="invoice-details">
                 <div class="invoice-detail-row">
-                  <span class="invoice-detail-label">FACTURE N°:</span> ${invoiceNumber}
+                  <span class="invoice-detail-label">FACTURE N°:</span> ${escapeHtml(invoiceNumber)}
                 </div>
                 <div class="invoice-detail-row">
                   <span class="invoice-detail-label">DATE:</span> ${issueDate.replace(/\s/g, ' ')}
@@ -489,19 +493,19 @@ function generateInvoiceHTML(data: InvoiceData): string {
             <div class="party">
               <div class="party-title">ÉMETTEUR:</div>
               <div class="party-details">
-                ${companyInfo.name}<br>
-                ${companyInfo.phone ? `Tél: ${companyInfo.phone}<br>` : ''}
-                Email: ${companyInfo.email}<br>
-                ${companyInfo.address}<br>
-                ${companyInfo.postalCode} ${companyInfo.city}, ${companyInfo.country}
+                ${escapeHtml(companyInfo.name)}<br>
+                ${companyInfo.phone ? `Tél: ${escapeHtml(companyInfo.phone)}<br>` : ''}
+                Email: ${escapeHtml(companyInfo.email)}<br>
+                ${escapeHtml(companyInfo.address)}<br>
+                ${escapeHtml(companyInfo.postalCode)} ${escapeHtml(companyInfo.city)}, ${escapeHtml(companyInfo.country)}
               </div>
             </div>
             <div class="party">
               <div class="party-title">DESTINATAIRE:</div>
               <div class="party-details">
-                <div class="party-name">${clientName}</div>
-                ${clientEmail ? `${clientEmail}<br>` : ''}
-                ${clientPhone ? `Tél: ${clientPhone}` : ''}
+                <div class="party-name">${escapeHtml(clientName)}</div>
+                ${clientEmail ? `${escapeHtml(clientEmail)}<br>` : ''}
+                ${clientPhone ? `Tél: ${escapeHtml(clientPhone)}` : ''}
               </div>
             </div>
           </div>
@@ -529,8 +533,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
               <tbody>
                 <tr>
                   <td class="item-desc">
-                    ${serviceName}
-                    ${serviceDescription ? `<div class="item-desc-small">${serviceDescription}</div>` : ''}
+                    ${escapeHtml(serviceName)}
+                    ${serviceDescription ? `<div class="item-desc-small">${escapeHtml(serviceDescription)}</div>` : ''}
                   </td>
                   <td class="text-center">${quantity}</td>
                   <td class="text-right">${formatEuros(serviceCents / 100)}</td>
@@ -574,9 +578,9 @@ function generateInvoiceHTML(data: InvoiceData): string {
               <div class="footer-content">
                 <p>Par carte bancaire via Stripe:</p>
                 <div class="bank-details">
-                  <div class="bank-detail-row">Transaction: ${stripeDetails.paymentIntentId}</div>
+                  <div class="bank-detail-row">Transaction: ${escapeHtml(stripeDetails.paymentIntentId)}</div>
                   ${stripeDetails.paymentMethod?.card ? `
-                  <div class="bank-detail-row">Carte: ${stripeDetails.paymentMethod.card.brand?.toUpperCase()} •••• ${stripeDetails.paymentMethod.card.last4}</div>
+                  <div class="bank-detail-row">Carte: ${escapeHtml(stripeDetails.paymentMethod.card.brand?.toUpperCase())} •••• ${escapeHtml(stripeDetails.paymentMethod.card.last4)}</div>
                   ` : ''}
                 </div>
               </div>
@@ -589,7 +593,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
                 <p style="margin-top: 8px;">Pour les conditions générales, consultez notre site web: <strong>www.diaspomoney.fr</strong></p>
                 ${booking.metadata?.['notes'] || booking.metadata?.['additionalNotes'] ? `
                 <p style="margin-top: 10px; font-style: italic; color: ${colors.textLight};">
-                  ${(booking.metadata?.['notes'] || booking.metadata?.['additionalNotes']) as string}
+                  ${escapeHtml(booking.metadata?.['notes'] || booking.metadata?.['additionalNotes'])}
                 </p>
                 ` : ''}
               </div>
@@ -599,10 +603,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
           <!-- Branding Footer -->
           <div style="margin-top: 22px; padding-top: 14px; border-top: 2px solid ${colors.accent}; text-align: center;">
             <p style="font-size: 10px; color: ${colors.heading}; font-weight: 600; margin-bottom: 5px;">
-              ${footerBrand}${footerBrand === platform.name ? ` - ${platform.tagline}` : ''}
+              ${escapeHtml(footerBrand)}${footerBrand === platform.name ? ` - ${platform.tagline}` : ''}
             </p>
             <p style="font-size: 8px; color: ${colors.textLight};">
-              ${companyInfo.email} | ${companyInfo.website || 'www.diaspomoney.fr'}
+              ${escapeHtml(companyInfo.email)} | ${escapeHtml(companyInfo.website || 'www.diaspomoney.fr')}
             </p>
           </div>
         </div>
