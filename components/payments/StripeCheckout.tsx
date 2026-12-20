@@ -64,6 +64,9 @@ export type StripeCheckoutProps = {
   metadata?: Record<string, string>;
   onSuccess: (_: string) => Promise<void> | void;
   onError?: (_msg: string) => void;
+  /** Bloque le paiement, par exemple pendant la validation d'un code promotionnel. */
+  disabled?: boolean;
+  onSubmittingChange?: (_submitting: boolean) => void;
   renderActions?: (props: { amount: number; submitting: boolean }) => React.ReactNode;
 };
 
@@ -76,7 +79,12 @@ export function StripeCheckout(props: StripeCheckoutProps) {
     onSuccess,
     onError,
   } = props;
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  // Un PaymentIntent débite le montant de sa création : il ne vaut que pour ce montant.
+  // Si le total ou le code promotionnel change, on en crée un autre : le serveur inscrit
+  // sur le paiement le code qu'il a accepté.
+  const amountKey = `${amountInMinorUnit}:${currency}:${metadata?.["promotionCode"] ?? ""}`;
+  const [intent, setIntent] = useState<{ clientSecret: string; amountKey: string } | null>(null);
+  const clientSecret = intent?.amountKey === amountKey ? intent.clientSecret : null;
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // L'assistant passe une fonction neuve à chaque rendu. La rappeler ne doit pas
@@ -87,7 +95,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
   const metadataKey = metadata === undefined ? "" : JSON.stringify(metadata);
 
   useEffect(() => {
-    // Ne pas recréer le PaymentIntent si on a déjà un clientSecret
+    // Ne pas recréer le PaymentIntent si on en a déjà un pour ce montant
     if (clientSecret) {
       return;
     }
@@ -163,7 +171,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
         }, "Payment intent created successfully");
         
         if (!cancelled && !clientSecret) {
-          setClientSecret(data.clientSecret);
+          setIntent({ clientSecret: data.clientSecret, amountKey });
           setIsLoading(false);
         }
       } catch (error: any) {
@@ -208,7 +216,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
     // l'erreur et rappelait /api/payments/create-intent, en boucle.
     // `metadata` et `onError` non plus : l'assistant les recrée à chaque rendu, et
     // chaque rendu annulait la requête encore en vol. On suit le contenu via metadataKey.
-  }, [amountInMinorUnit, currency, customerEmail, metadataKey, clientSecret]);
+  }, [amountInMinorUnit, currency, amountKey, customerEmail, metadataKey, clientSecret]);
 
   // Tous les hooks doivent être appelés avant les returns conditionnels
   // Utiliser useMemo pour éviter de recréer les options à chaque render
@@ -251,7 +259,8 @@ export function StripeCheckout(props: StripeCheckoutProps) {
     );
   }
 
-  if (!clientSecret && isLoading) {
+  // Au rendu où le montant change, l'effet n'a pas encore remis isLoading : sans erreur, on attend.
+  if (!clientSecret && (isLoading || !error)) {
     return (
       <div className="flex items-center justify-center py-8">
         <div className="text-center space-y-3">
@@ -279,7 +288,7 @@ export function StripeCheckout(props: StripeCheckoutProps) {
               onClick={() => {
                 setError(null);
                 setIsLoading(true);
-                setClientSecret(null);
+                setIntent(null);
                 // Forcer le re-render pour relancer le useEffect
                 window.location.reload();
               }}
@@ -300,12 +309,15 @@ export function StripeCheckout(props: StripeCheckoutProps) {
 
   return (
     <Elements
+      key={clientSecret}
       stripe={stripePromise}
       options={elementsOptions}
     >
       <InnerCheckout
         amountInMinorUnit={amountInMinorUnit}
         onSuccess={onSuccess}
+        disabled={props.disabled ?? false}
+        {...(props.onSubmittingChange ? { onSubmittingChange: props.onSubmittingChange } : {})}
         {...(props.renderActions ? { renderActions: props.renderActions } : {})}
         // Only pass onError if it's defined, to match the expected type
         {...(onError ? { onError } : {})}
@@ -331,11 +343,15 @@ function InnerCheckout({
   amountInMinorUnit,
   onSuccess,
   onError,
+  disabled,
+  onSubmittingChange,
   renderActions,
 }: {
   amountInMinorUnit: number;
   onSuccess: (_: string) => Promise<void> | void;
   onError?: (_msg: string) => void;
+  disabled: boolean;
+  onSubmittingChange?: (_submitting: boolean) => void;
   renderActions?: (props: { amount: number; submitting: boolean }) => React.ReactNode;
 }) {
   const stripe = useStripe();
@@ -344,6 +360,11 @@ function InnerCheckout({
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [elementReady, setElementReady] = useState(false);
   const [elementError, setElementError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onSubmittingChange?.(submitting);
+    return () => onSubmittingChange?.(false);
+  }, [submitting, onSubmittingChange]);
 
   // Réinitialiser elementReady quand les éléments changent
   useEffect(() => {
@@ -373,7 +394,7 @@ function InnerCheckout({
 
   const handleSubmit = async () => {
     // Empêcher les doubles soumissions
-    if (submitting || paymentConfirmed) {
+    if (disabled || submitting || paymentConfirmed) {
       logger.warn({ 
         submitting,
         paymentConfirmed,
@@ -661,7 +682,7 @@ function InnerCheckout({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={!stripe || !elementReady || submitting || paymentConfirmed}
+            disabled={disabled || !stripe || !elementReady || submitting || paymentConfirmed}
             className="flex-1 bg-gradient-to-r from-brand-600 to-amber-700 text-white py-4 px-6 rounded-xl font-semibold hover:opacity-90 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl flex items-center justify-center gap-2 group"
           >
             {submitting ? (
@@ -705,7 +726,7 @@ function InnerCheckout({
         <button
           type="button"
           onClick={handleSubmit}
-          disabled={!stripe || !elementReady || submitting || paymentConfirmed}
+          disabled={disabled || !stripe || !elementReady || submitting || paymentConfirmed}
           className="w-full bg-gradient-to-r from-brand-600 to-amber-700 text-white py-4 px-6 rounded-xl font-semibold hover:opacity-90 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl flex items-center justify-center gap-2 group"
         >
           {submitting ? (

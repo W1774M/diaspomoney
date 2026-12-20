@@ -24,6 +24,7 @@ import type {
   ValidationError,
 } from "@/lib/types/service-booking.types";
 import { SPECIALITY_TYPES, CURRENCIES } from "@/lib/constants";
+import { computePromotionDiscount } from "@/lib/promotion-discount";
 import { ServiceDescription } from "@/components/common/ServiceDescription";
 
 // Créer un logger avec contexte pour ce composant
@@ -39,7 +40,6 @@ export function ServiceBookingWizard({
   const { user, isAuthenticated } = useAuth();
   const bookingDraft = useServiceBookingDraft(initialServiceType ?? null);
   const {
-    discountAmount,
     promotionCodeData,
     promotionCodeError,
     resetPromotionCode,
@@ -57,6 +57,18 @@ export function ServiceBookingWizard({
   
   // États pour le code promotionnel
   const [promotionCode, setPromotionCode] = useState('');
+  // Le code ne peut plus changer pendant que Stripe débite le montant affiché
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+
+  // Recalculé ici plutôt que repris de la validation : le service ou les options
+  // peuvent changer après l'application du code.
+  const subtotal =
+    (state.selectedService?.price || 0) +
+    state.additionalOptions.reduce((sum, opt) => sum + opt.price, 0);
+  const { discountAmount, totalAmount: discountedTotal } = computePromotionDiscount(
+    subtotal,
+    promotionCodeData?.percentage ?? 0,
+  );
 
   // POC coss : créneaux santé
   const [cossSlots, setCossSlots] = useState<Array<{ start: string; end: string; time: string }>>([]);
@@ -199,22 +211,8 @@ export function ServiceBookingWizard({
 
   // Calculer le montant total
   useEffect(() => {
-    const basePrice = state.selectedService?.price || 0;
-    const optionsPrice = state.additionalOptions.reduce(
-      (sum, opt) => sum + opt.price,
-      0,
-    );
-    const subtotal = basePrice + optionsPrice;
-    const finalAmount = subtotal - discountAmount;
-    setState((prev) => ({
-      ...prev,
-      totalAmount: Math.max(0, finalAmount),
-    }));
-  }, [state.selectedService, state.additionalOptions, discountAmount]);
-
-  const getPromotionCodeAmount = () =>
-    (state.selectedService?.price || 0) +
-    state.additionalOptions.reduce((sum, opt) => sum + opt.price, 0);
+    setState((prev) => ({ ...prev, totalAmount: discountedTotal }));
+  }, [state.selectedService, state.additionalOptions, discountedTotal]);
 
   const validateStep = (step: number): boolean => {
     switch (step) {
@@ -1417,17 +1415,17 @@ export function ServiceBookingWizard({
                     }}
                     onBlur={() => {
                       if (promotionCode.trim()) {
-                        validatePromotionCode(promotionCode, { amount: getPromotionCodeAmount() });
+                        validatePromotionCode(promotionCode, { amount: subtotal });
                       }
                     }}
                     placeholder="Entrez votre code promotionnel"
                     className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600 focus:border-transparent uppercase"
-                    disabled={validatingCode}
+                    disabled={validatingCode || paymentSubmitting}
                   />
                   <button
                     type="button"
-                    onClick={() => validatePromotionCode(promotionCode, { amount: getPromotionCodeAmount() })}
-                    disabled={validatingCode || !promotionCode.trim()}
+                    onClick={() => validatePromotionCode(promotionCode, { amount: subtotal })}
+                    disabled={validatingCode || paymentSubmitting || !promotionCode.trim()}
                     className="px-6 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     {validatingCode ? 'Validation...' : 'Appliquer'}
@@ -1539,7 +1537,7 @@ export function ServiceBookingWizard({
 
                 {/* Conteneur pour Stripe avec bouton Précédent */}
                 <StripeCheckout
-                  amountInMinorUnit={Math.round(state.totalAmount * 100)}
+                  amountInMinorUnit={Math.round(discountedTotal * 100)}
                   currency={CURRENCIES.EUR.code}
                   customerEmail={state.clientInfo.email || ""}
                   metadata={{
@@ -1548,7 +1546,10 @@ export function ServiceBookingWizard({
                     serviceLabel: state.selectedService?.label || "",
                     clinicId: state.selectedClinic?.id || "",
                     clinicName: state.selectedClinic?.name || "",
+                    ...(promotionCodeData && { promotionCode: promotionCodeData.label }),
                   }}
+                  disabled={validatingCode}
+                  onSubmittingChange={setPaymentSubmitting}
                   onSuccess={handlePaymentSuccess}
                   onError={(error: string) => {
                     notificationManager.addError(`Erreur de paiement: ${error}`);
