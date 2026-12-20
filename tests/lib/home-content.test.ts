@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BannerMessageCreateSchema,
+  HomeVideoCreateSchema,
   isSafeHref,
   isScheduledNow,
   pickCurrentAnnouncement,
@@ -81,5 +82,40 @@ describe('BannerMessageCreateSchema', () => {
       linkLabel: 'voir',
     });
     expect(result.success).toBe(true);
+  });
+});
+
+describe('HomeVideoCreateSchema', () => {
+  it('accepte un lien https et un fichier interne', () => {
+    const youtube = HomeVideoCreateSchema.safeParse({
+      kind: 'campaign',
+      title: 'Payer le soin',
+      videoUrl: 'https://www.youtube.com/watch?v=abcdefghijk',
+    });
+    const file = HomeVideoCreateSchema.safeParse({
+      kind: 'testimonial',
+      title: 'Awa Diallo',
+      videoUrl: '/api/home-videos/files/507f1f77bcf86cd799439011',
+      thumbnail: 'https://cdn.example.com/a.jpg',
+    });
+    expect(youtube.success).toBe(true);
+    expect(file.success).toBe(true);
+  });
+
+  it('refuse une adresse http ou javascript', () => {
+    expect(
+      HomeVideoCreateSchema.safeParse({
+        kind: 'campaign',
+        title: 'Campagne',
+        videoUrl: 'http://cdn.example.com/a.mp4',
+      }).success,
+    ).toBe(false);
+    expect(
+      HomeVideoCreateSchema.safeParse({
+        kind: 'campaign',
+        title: 'Campagne',
+        videoUrl: 'javascript:alert(1)',
+      }).success,
+    ).toBe(false);
   });
 });

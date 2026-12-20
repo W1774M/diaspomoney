@@ -11,6 +11,7 @@ import { auth } from '@/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import PromotionCode from '@/models/PromotionCode';
+import { computePromotionDiscount } from '@/lib/promotion-discount';
 import { z } from 'zod';
 
 const log = childLogger({ route: 'api/promotion-codes/validate' });
@@ -108,12 +109,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Code valide
-    const discountAmount = amount > 0 
-      ? ((amount * code.percentage) / 100)
-      : 0;
-    const finalAmount = amount > 0 
-      ? (amount - discountAmount)
-      : 0;
+    const { discountAmount, totalAmount: finalAmount } = computePromotionDiscount(
+      amount,
+      code.percentage,
+    );
 
     log.info(
       { 

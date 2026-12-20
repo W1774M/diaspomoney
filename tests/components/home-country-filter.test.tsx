@@ -5,6 +5,7 @@ import { ClinicsCarouselSection } from '../../components/features/home/ClinicsCa
 import { HeroSection } from '../../components/features/home/HeroSection';
 import { HomeCountryFilterProvider } from '../../components/features/home/HomeCountryFilter';
 import type { PresenceCountry } from '../../lib/presence-countries';
+import { mockClinicsApi, SEEDED_CLINICS } from './clinics-fixtures';
 
 const countries: PresenceCountry[] = [
   { id: 'a', iso: 'CM', name: 'Cameroun', preposition: 'au', status: 'present', order: 1 },
@@ -34,10 +35,7 @@ describe('Filtre des cliniques par pays (home)', () => {
       configurable: true,
       value: vi.fn().mockReturnValue({ matches: true }),
     });
-    vi.mocked(global.fetch).mockResolvedValue({
-      ok: true,
-      json: async () => ({ countries }),
-    } as Response);
+    mockClinicsApi({ countries });
   });
 
   it('affiche les pays de l’admin, seuls les pays présents sont cliquables', async () => {
@@ -57,27 +55,28 @@ describe('Filtre des cliniques par pays (home)', () => {
     renderHome();
     await waitFor(() => expect(screen.queryByText('Bientôt au Rwanda')).not.toBeInTheDocument());
 
-    const total = visibleClinicCount();
-    expect(total).toBeGreaterThan(0);
+    await waitFor(() => expect(visibleClinicCount()).toBe(SEEDED_CLINICS.length));
 
-    // Congo : aucune clinique pour l'instant.
+    // Congo : aucune clinique pour l'instant, filtre appliqué côté API.
     const congo = screen.getByRole('button', { name: 'Présent au Congo' });
     act(() => fireEvent.click(congo));
     expect(congo).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/Aucune clinique disponible au Congo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Aucune clinique disponible au Congo/)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith('/api/clinics?country=CG', expect.anything());
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
 
     // Cameroun : toutes les cliniques actuelles sont à Douala.
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Présent au Cameroun' })));
-    expect(visibleClinicCount()).toBe(total);
-    const status = screen.getByRole('status');
-    expect(within(status).getByText(/disponibles au Cameroun/)).toBeInTheDocument();
+    const status = await screen.findByRole('status');
+    expect(visibleClinicCount()).toBe(SEEDED_CLINICS.length);
+    expect(within(status).getByText(/6 cliniques disponibles au Cameroun/)).toBeInTheDocument();
     expect(screen.getByText('Santé au Cameroun')).toBeInTheDocument();
 
     // « Voir tous les pays » retire le filtre.
     act(() => fireEvent.click(within(status).getByRole('button', { name: /Voir tous les pays/ })));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByText('Santé à Douala')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(screen.queryByText('Santé à Douala')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Santé').some((el) => !el.closest('article'))).toBe(true);
   });
 
   it('un second clic sur le pays actif retire le filtre', async () => {
@@ -87,9 +86,10 @@ describe('Filtre des cliniques par pays (home)', () => {
     const cameroun = screen.getByRole('button', { name: 'Présent au Cameroun' });
     act(() => fireEvent.click(cameroun));
     expect(cameroun).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByRole('status');
     act(() => fireEvent.click(cameroun));
     expect(cameroun).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   });
 
   it('garde la liste par défaut si l’API échoue', async () => {

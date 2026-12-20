@@ -11,6 +11,7 @@ const h = vi.hoisted(() => {
     repo: { create: vi.fn(), searchAuditLogs: vi.fn(), getAuditStats: vi.fn() },
     redisSet: vi.fn(),
     recordMetric: vi.fn(),
+    cacheEnabled: vi.fn(() => true),
   };
 });
 
@@ -19,6 +20,7 @@ vi.mock('@/lib/decorators/log.decorator', () => ({ Log: h.passThrough }));
 vi.mock('@/lib/decorators/performance.decorator', () => ({ Performance: h.passThrough }));
 vi.mock('@/repositories', () => ({ getAuditLogRepository: () => h.repo }));
 vi.mock('@/lib/redis/redis-client', () => ({ redis: { set: h.redisSet } }));
+vi.mock('@/lib/cache/redis', () => ({ isCacheEnabled: () => h.cacheEnabled() }));
 vi.mock('@/lib/monitoring/advanced-monitoring', () => ({ monitoringManager: { recordMetric: h.recordMetric } }));
 
 import { AuditLoggingSystem, auditLogging, type AuditLog } from '@/lib/security/audit-logging';
@@ -31,6 +33,7 @@ beforeEach(() => {
   h.repo.create.mockResolvedValue(undefined);
   h.repo.searchAuditLogs.mockResolvedValue(page());
   h.redisSet.mockResolvedValue(true);
+  h.cacheEnabled.mockReturnValue(true);
 });
 
 describe('AuditLoggingSystem.createAuditLog', () => {
@@ -54,6 +57,13 @@ describe('AuditLoggingSystem.createAuditLog', () => {
       name: 'audit_logs_created', type: 'counter', labels: { action: 'PROFILE_VIEWED', resource: 'USER', severity: 'LOW', category: 'SYSTEM', outcome: 'SUCCESS' },
     }));
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('ne contacte pas Redis quand le cache est coupé', async () => {
+    h.cacheEnabled.mockReturnValue(false);
+    const log = await auditLogging.createAuditLog('PROFILE_VIEWED', 'USER');
+    expect(h.repo.create).toHaveBeenCalledWith(log);
+    expect(h.redisSet).not.toHaveBeenCalled();
   });
 
   it('reprend les options fournies', async () => {
@@ -245,5 +255,65 @@ describe('AuditLoggingSystem.generateAuditReport', () => {
   it('refuse un format inconnu et propage l’erreur', async () => {
     await expect(auditLogging.generateAuditReport(du, au, 'XML' as 'JSON')).rejects.toThrow('Unsupported format: XML');
     expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ tags: { component: 'AuditLoggingSystem', action: 'generateAuditReport' } }));
+  });
+});
+
+describe('AuditLoggingSystem : agrégats des rapports', () => {
+  const helpers = auditLogging as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const call = (name: string, ...args: unknown[]) => helpers[name]!.call(auditLogging, ...args);
+  const logs = [
+    entry({ id: 'a', userId: 'u1', action: 'LOGIN', category: 'AUTHENTICATION', outcome: 'FAILURE' }),
+    entry({ id: 'b', userId: 'u1', action: 'LOGIN', category: 'AUTHENTICATION', severity: 'HIGH' }),
+    entry({ id: 'c', userId: 'u2', action: 'PAYMENT', category: 'SYSTEM' }),
+    entry({ id: 'd', action: 'EXPORT', category: 'SYSTEM' }),
+  ];
+
+  it('regroupe par catégorie, sévérité et résultat', () => {
+    expect(call('groupByCategory', logs)).toEqual({ AUTHENTICATION: 2, SYSTEM: 2 });
+    expect(call('groupBySeverity', logs)).toEqual({ LOW: 3, HIGH: 1 });
+    expect(call('groupByOutcome', logs)).toEqual({ FAILURE: 1, SUCCESS: 3 });
+  });
+
+  it('classe les actions et utilisateurs les plus fréquents', () => {
+    expect(call('getTopActions', logs)).toEqual([
+      { action: 'LOGIN', count: 2 },
+      { action: 'PAYMENT', count: 1 },
+      { action: 'EXPORT', count: 1 },
+    ]);
+    expect(call('getTopActions', logs, 1)).toEqual([{ action: 'LOGIN', count: 2 }]);
+    expect(call('getTopUsers', logs)).toEqual([
+      { userId: 'u1', count: 2 },
+      { userId: 'u2', count: 1 },
+    ]);
+    expect(call('getTopUsers', logs, 1)).toEqual([{ userId: 'u1', count: 2 }]);
+  });
+
+  it('produit un CSV échappé avec son résumé', () => {
+    const csv = call(
+      'generateCSV',
+      [
+        entry({
+          id: 'a', timestamp: new Date('2026-12-13T12:00:00Z'), userId: 'u1', action: 'LOGIN', resource: 'AUTH',
+          category: 'AUTHENTICATION', ipAddress: '1.2.3.4', userAgent: 'Agent "test"',
+        }),
+        { ...entry({ id: 'b', timestamp: '2026-12-12' as never, action: 'X', resource: 'Y', category: 'SYSTEM', ipAddress: '-', userAgent: '-' }), riskScore: undefined },
+      ],
+      { totalLogs: 2, criticalIssues: 0 },
+    ) as string;
+    expect(csv.split('\n')).toEqual([
+      'ID,Timestamp,User ID,Action,Resource,Category,Severity,Outcome,Risk Score,IP Address,User Agent',
+      '"a","2026-12-13T12:00:00.000Z","u1","LOGIN","AUTH","AUTHENTICATION","LOW","SUCCESS","0","1.2.3.4","Agent ""test"""',
+      '"b","2026-12-12","","X","Y","SYSTEM","LOW","SUCCESS","","-","-"',
+      '',
+      'SUMMARY',
+      '"Total Logs","2"',
+      '"Critical Issues","0"',
+      '"Compliance Score",""',
+    ]);
+  });
+
+  it('classe le risque HIGH au-delà de deux anomalies élevées, MEDIUM au-delà de trois anomalies', () => {
+    expect(call('calculateRiskLevel', [{ severity: 'HIGH' }, { severity: 'HIGH' }, { severity: 'HIGH' }])).toBe('HIGH');
+    expect(call('calculateRiskLevel', Array.from({ length: 4 }, () => ({ severity: 'MEDIUM' })))).toBe('MEDIUM');
   });
 });

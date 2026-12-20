@@ -1,17 +1,42 @@
 import { auth } from '@/auth';
 import { getMongoClient } from '@/lib/mongodb';
 import { existsSync } from 'fs';
-import { mkdir, unlink, writeFile } from 'fs/promises';
-import { ObjectId } from 'mongodb';
+import { unlink } from 'fs/promises';
+import { Binary, ObjectId, type Db } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
-import { join } from 'path';
 import { logger } from '@/lib/logger';
 import { invalidateAppCache } from '@/lib/cache/redis';
+import {
+  USER_AVATARS_COLLECTION,
+  avatarApiId,
+  diskAvatarPath,
+  userAvatarUrl,
+} from '@/lib/user-avatars';
 
 // Configuration pour désactiver le body parsing automatique de Next.js
 // et permettre le parsing manuel du FormData
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Retire l'ancienne photo : document en base, ou fichier encore sur le disque. */
+async function removeStoredAvatar(db: Db, avatar: unknown): Promise<void> {
+  if (typeof avatar !== 'string' || !avatar) return;
+  const id = avatarApiId(avatar);
+  if (id) {
+    await db.collection(USER_AVATARS_COLLECTION).deleteOne({ _id: new ObjectId(id) });
+    return;
+  }
+  const filePath = diskAvatarPath(avatar);
+  if (!filePath || !existsSync(filePath)) return;
+  try {
+    await unlink(filePath);
+  } catch (error) {
+    logger.warn({
+      msg: "Impossible de supprimer l'ancien avatar",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 
 /**
  * POST /api/users/me/avatar - Upload une photo de profil
@@ -73,87 +98,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Créer le dossier uploads/avatars s'il n'existe pas
-    const uploadsDir = join(process.cwd(), 'public', 'uploads', 'avatars');
-    try {
-      if (!existsSync(uploadsDir)) {
-        await mkdir(uploadsDir, { recursive: true });
-        logger.info({ uploadsDir }, 'Dossier uploads/avatars créé');
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(
-        {
-          msg: `Impossible de créer le dossier uploads/avatars: ${errorMessage}`,
-          uploadsDir,
-        }
-      );
-      return NextResponse.json(
-        { 
-          error: "Impossible de créer le dossier de stockage",
-          details: process.env.NODE_ENV === 'development' ? errorMessage : undefined,
-        },
-        { status: 500 },
-      );
-    }
-
-    // Générer un nom de fichier unique
+    const bytes = Buffer.from(await file.arrayBuffer());
     const userId = session.user.id;
-    const fileExtension = file.name.split('.').pop() || 'jpg';
-    const fileName = `${userId}-${Date.now()}.${fileExtension}`;
-    const filePath = join(uploadsDir, fileName);
-
-    // Convertir le fichier en buffer et l'écrire
-    try {
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-      await writeFile(filePath, buffer);
-      logger.info({ filePath, fileSize: buffer.length }, 'Fichier avatar écrit avec succès');
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(
-        {
-          msg: `Impossible d'écrire le fichier avatar: ${errorMessage}`,
-          filePath,
-        }
-      );
-      return NextResponse.json(
-        { 
-          error: "Impossible d'enregistrer le fichier",
-          details: process.env.NODE_ENV === 'development' ? errorMessage : undefined,
-        },
-        { status: 500 },
-      );
-    }
-
-    // URL relative pour l'accès public
-    const avatarUrl = `/uploads/avatars/${fileName}`;
-
-    // Mettre à jour l'avatar dans la base de données
     const client = await getMongoClient();
     const db = client.db();
-    const users = db.collection('users');
+    const inserted = await db.collection(USER_AVATARS_COLLECTION).insertOne({
+      data: new Binary(bytes),
+      contentType: file.type,
+      size: bytes.byteLength,
+      userId: session.user.id,
+      createdAt: new Date(),
+    });
+    const avatarUrl = userAvatarUrl(inserted.insertedId.toString());
 
-    // Supprimer l'ancien avatar si il existe
+    const users = db.collection('users');
     const currentUser = await users.findOne({ _id: new ObjectId(userId) });
-    const currentAvatar = (currentUser as any)?.['avatar'];
-    if (currentAvatar && typeof currentAvatar === 'string') {
-      const oldAvatarPath = join(process.cwd(), 'public', currentAvatar);
-      if (existsSync(oldAvatarPath)) {
-        try {
-          await unlink(oldAvatarPath);
-        } catch (error) {
-          logger.warn(
-            {
-              msg: 'Impossible de supprimer l\'ancien avatar',
-              type: 'warning',
-              error: error instanceof Error ? error.message : String(error),
-              stack: error instanceof Error ? error.stack : undefined,
-            }
-          );
-        }
-      }
-    }
+    await removeStoredAvatar(db, (currentUser as { avatar?: unknown })?.avatar);
 
     await users.updateOne(
       { _id: new ObjectId(userId) },
@@ -201,26 +161,12 @@ export async function DELETE() {
 
     const userId = session.user.id;
 
-    // Récupérer l'avatar actuel pour le supprimer du système de fichiers
     const client = await getMongoClient();
     const db = client.db();
     const users = db.collection('users');
 
     const currentUser = await users.findOne({ _id: new ObjectId(userId) });
-    const currentAvatar = (currentUser as any)?.['avatar'];
-    if (currentAvatar && typeof currentAvatar === 'string') {
-      const avatarPath = join(process.cwd(), 'public', currentAvatar);
-      if (existsSync(avatarPath)) {
-        try {
-          await unlink(avatarPath);
-        } catch (error) {
-          logger.warn(
-            `Impossible de supprimer l'avatar du système de fichiers: ${error instanceof Error ? error.message : String(error)}` +
-            (error instanceof Error && error.stack ? `\nStack: ${error.stack}` : '')
-          );
-        }
-      }
-    }
+    await removeStoredAvatar(db, (currentUser as { avatar?: unknown })?.avatar);
 
     await users.updateOne(
       { _id: new ObjectId(userId) },

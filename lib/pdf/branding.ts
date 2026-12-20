@@ -3,42 +3,47 @@
  * Centralise les couleurs, logos et informations de branding
  */
 
+import { LEGAL_ENTITY } from '@/lib/legal/company';
+
 export const DIASPOMONEY_BRANDING = {
-  // Couleurs principales
+  // Charte du site en hexadécimal (jetons brand-* et stone-*, voir tailwind.config.mjs)
   colors: {
-    primary: '#667eea', // Violet/bleu principal
-    primaryDark: '#764ba2', // Violet foncé
-    accent: '#FF6B35', // Orange accent
-    text: '#000000',
-    textLight: '#6B7280',
-    border: '#E5E7EB',
-    background: '#FAFAFA',
+    primary: '#C25100', // brand-600 : fonds portant du texte blanc
+    accent: '#F97015', // Orange du logo : décor et filets, jamais de texte
+    heading: '#A84600', // brand-700 : titres, liens et texte coloré
+    soft: '#FFF3EB', // Fond doux orangé
+    background: '#FDF8F3',
+    text: '#1C1917',
+    textLight: '#57534E',
+    border: '#E7E5E4',
     success: '#059669',
   },
-  
-  // Informations de l'entreprise
+
+  // Informations de l'entreprise : voir lib/legal/company.ts (source unique)
   company: {
-    name: 'DiaspoMoney',
+    name: LEGAL_ENTITY.brand,
     tagline: 'Plateforme de services pour la diaspora',
-    email: 'contact@diaspomoney.fr',
-    website: 'https://diaspomoney.fr',
-    address: '123 Rue de l\'Innovation',
-    city: 'Paris',
-    postalCode: '75001',
-    country: 'France',
-    phone: '+33 1 23 45 67 89',
-    siret: '123 456 789 00012',
-    vatNumber: 'FR12 345678901',
+    legalName: LEGAL_ENTITY.name,
+    legalForm: LEGAL_ENTITY.legalForm,
+    email: LEGAL_ENTITY.email,
+    website: LEGAL_ENTITY.website,
+    address: LEGAL_ENTITY.address.street,
+    city: LEGAL_ENTITY.address.city,
+    postalCode: LEGAL_ENTITY.address.postalCode,
+    country: LEGAL_ENTITY.address.country,
+    siren: LEGAL_ENTITY.siren,
+    siret: LEGAL_ENTITY.siret,
+    vatNumber: LEGAL_ENTITY.vatNumber,
   },
   
-  // Chemin du logo (relatif à public/)
-  logoPath: '/img/diaspo/Logo_Diaspo_Horizontal_enrichi.webp',
+  // Chemin du logo (relatif à public/), version lisible sur fond blanc
+  logoPath: '/img/diaspo/Logo_DispoMoney_horiz.webp',
   logoPathWhite: '/img/diaspo/Logo_DispoMoney_horiz_White-r4cjdg7wv320biozt7wn5l3jqbpge79tslitjic064.webp',
   
   // Dimensions du logo pour PDF
   logoDimensions: {
-    width: 120,
-    height: 40,
+    width: 180,
+    height: 63,
   },
 } as const;
 
@@ -160,8 +165,10 @@ export function generatePDFKitFooter(doc: any, pageNumber: number, totalPages: n
  * Styles de branding pour jsPDF
  */
 export function applyJSPDFBranding(doc: any) {
+  const { colors } = DIASPOMONEY_BRANDING;
+
   // Ajouter un rectangle coloré en haut de la page
-  doc.setFillColor(102, 126, 234); // #667eea en RGB (couleur primaire DiaspoMoney)
+  doc.setFillColor(colors.primary);
   doc.rect(0, 0, doc.internal.pageSize.getWidth(), 30, 'F');
   
   // Texte du branding
@@ -176,7 +183,7 @@ export function applyJSPDFBranding(doc: any) {
   doc.text('Plateforme de services pour la diaspora', 20, 26);
   
   // Retourner à la couleur normale
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(colors.text);
   
   return 40; // Retourner la position Y après le header
 }
@@ -185,18 +192,18 @@ export function applyJSPDFBranding(doc: any) {
  * Génère un footer pour jsPDF
  */
 export function generateJSPDFFooter(doc: any, pageNumber: number) {
-  const { company } = DIASPOMONEY_BRANDING;
+  const { colors, company } = DIASPOMONEY_BRANDING;
   const pageHeight = doc.internal.pageSize.getHeight();
   const footerY = pageHeight - 20;
   
   // Ligne de séparation
-  doc.setDrawColor(229, 231, 235); // #E5E7EB (couleur border DiaspoMoney)
+  doc.setDrawColor(colors.border);
   doc.line(20, footerY - 10, doc.internal.pageSize.getWidth() - 20, footerY - 10);
   
   // Texte du footer
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(107, 114, 128); // #6B7280
+  doc.setTextColor(colors.textLight);
   doc.text(
     `${company.name} - ${company.tagline}`,
     doc.internal.pageSize.getWidth() / 2,
@@ -217,5 +224,5 @@ export function generateJSPDFFooter(doc: any, pageNumber: number) {
   );
   
   // Retourner à la couleur normale
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(colors.text);
 }

@@ -25,6 +25,8 @@ import { transactionService } from '@/services/transaction/transaction.service';
 import { invoiceService } from '@/services/invoice/invoice.service';
 import { PaymentService } from '@/services/payment/payment.service';
 import { bookingService } from '@/services/booking/booking.service';
+import { findPromotionCode, recordPromotionCodeUsage } from '@/services/promotion/promotion-code.service';
+import { computePromotionDiscount } from '@/lib/promotion-discount';
 import { bookingMapper } from '@/lib/mappers';
 import { dispatchFacadeNotification } from '@/facades/_shared/dispatchNotification';
 import { paymentFacade } from './payment.facade';
@@ -123,7 +125,41 @@ export class ServiceBookingFacade
         },
         0,
       );
-      const totalAmount = basePrice + optionsPrice;
+      const subtotal = basePrice + optionsPrice;
+
+      // La remise est recalculée depuis le code en base : les valeurs de remise envoyées
+      // par le navigateur sont écartées des métadonnées enregistrées.
+      const {
+        promotionCode: requestedCode,
+        promotionCodeId: _promotionCodeId,
+        discountAmount: _discountAmount,
+        discountPercentage: _discountPercentage,
+        ...metadataWithoutPromotion
+      } = data.metadata || {};
+      let promotion =
+        typeof requestedCode === 'string' && requestedCode.trim()
+          ? await findPromotionCode(requestedCode)
+          : null;
+      // Code épuisé : la remise reste due si le serveur l'avait accepté à la création du paiement
+      if (promotion?.isExhausted && data.paymentIntentId) {
+        const payment = await this.paymentService.verifyPaymentProof(data.paymentIntentId, {
+          acceptProcessing: true,
+        });
+        if (payment.metadata?.['promotionCode'] !== promotion.label) promotion = null;
+      }
+      const { discountAmount, totalAmount } = computePromotionDiscount(
+        subtotal,
+        promotion?.percentage ?? 0,
+      );
+      const bookingMetadata: Record<string, unknown> = {
+        ...metadataWithoutPromotion,
+        ...(promotion && {
+          promotionCode: promotion.label,
+          promotionCodeId: promotion.id,
+          discountAmount,
+          discountPercentage: promotion.percentage,
+        }),
+      };
       
       // Logger pour vérifier que les options sont bien prises en compte
       logger.info(
@@ -136,6 +172,7 @@ export class ServiceBookingFacade
             price: typeof opt.price === 'number' ? opt.price : parseFloat(String(opt.price)) || 0,
           })),
           optionsPrice,
+          discountAmount,
           totalAmount,
         },
         'Calcul du montant total avec options',
@@ -175,6 +212,21 @@ export class ServiceBookingFacade
         };
       }
 
+      // Validité du code à la création du paiement (horodatée par Stripe), pas à cet instant
+      const paymentCreatedAt = paymentProof.metadata?.['createdAt'];
+      const appliedAt =
+        typeof paymentCreatedAt === 'number' ? new Date(paymentCreatedAt * 1000) : new Date();
+      if (promotion && !promotion.isActiveAt(appliedAt)) {
+        logger.warn(
+          { paymentIntentId: data.paymentIntentId, promotionCode: promotion.label },
+          'Service booking rejected: promotion code not active at payment time',
+        );
+        return {
+          success: false,
+          error: 'Le code promotionnel n\'était pas valide au moment du paiement',
+        };
+      }
+
       // Mapper ServiceBookingFacadeData vers BookingFacadeData
       // Générer un ID unique pour les utilisateurs non connectés
       // Format: guest-{timestamp}-{random} pour permettre de lier à un compte plus tard
@@ -204,7 +256,9 @@ export class ServiceBookingFacade
       
       const bookingData: BookingFacadeData = {
         requesterId, // ID de l'utilisateur connecté ou guest ID pour les utilisateurs non connectés
-        providerId: data.selectedService.serviceId, // À adapter selon votre modèle de providers
+        // Aucun prestataire n'est choisi dans l'assistant : l'admin l'assigne ensuite
+        // (assign-provider). Chaîne vide = non assigné, comme après une désassignation.
+        providerId: '',
         serviceId: data.selectedService.serviceId,
         serviceType: this.mapServiceTypeToBookingType(data.serviceType),
         appointmentDate: data.appointmentDate
@@ -217,10 +271,10 @@ export class ServiceBookingFacade
           phone: data.beneficiaryInfo.phone || '',
         },
         metadata: {
-          ...(data.metadata || {}),
+          ...bookingMetadata,
           serviceCategory: data.selectedService.category,
           serviceLabel: data.selectedService.label,
-          // Convertir les nombres en strings pour respecter z.record(z.string())
+          // Convertir les nombres en strings pour respecter z.record(z.string(), z.string())
           basePrice: String(basePrice),
           optionsPrice: String(optionsPrice),
           totalAmount: String(totalAmount),
@@ -256,7 +310,7 @@ export class ServiceBookingFacade
         try {
           await bookingService.updateBooking(draftBookingId, {
             metadata: {
-              ...(data.metadata || {}),
+              ...bookingMetadata,
               isDraft: false,
               finalizedAt: new Date().toISOString(),
               finalBookingId: bookingResult.booking.id || (bookingResult.booking as any)._id?.toString(),
@@ -279,6 +333,70 @@ export class ServiceBookingFacade
           success: false,
           error: bookingResult.error || 'Échec de la création de la réservation',
         };
+      }
+
+      if (promotion) {
+        try {
+          await recordPromotionCodeUsage(promotion.id, data.paymentIntentId);
+        } catch (usageError) {
+          // Le client a payé et sa réservation existe : un compteur en échec ne doit pas l'annuler
+          logger.error(
+            { error: usageError, promotionCode: promotion.label, paymentIntentId: data.paymentIntentId },
+            'Failed to record promotion code usage',
+          );
+          Sentry.captureException(usageError);
+        }
+      }
+
+      // POC coss Scheduling : confirmer le créneau après paiement + booking local
+      if (
+        data.serviceType === 'HEALTH' &&
+        data.appointmentDate &&
+        data.appointmentTime
+      ) {
+        try {
+          const { isCossSchedulingConfigured } = await import('@/lib/coss/client');
+          if (isCossSchedulingConfigured()) {
+            const { createHealthCossBooking, parisLocalToIso } = await import(
+              '@/lib/coss/scheduling-health-poc'
+            );
+            const startIso =
+              (data.metadata?.['cossSlotStart'] as string | undefined) ||
+              parisLocalToIso(data.appointmentDate, data.appointmentTime);
+            const cossBooking = await createHealthCossBooking({
+              startIso,
+              attendee: {
+                uid: requesterId,
+                name: `${data.clientInfo.firstName} ${data.clientInfo.lastName}`.trim(),
+                email: data.clientInfo.email,
+                timeZone: 'Europe/Paris',
+              },
+            });
+            if (cossBooking?.id) {
+              await bookingService.updateBooking(
+                bookingResult.booking.id ||
+                  (bookingResult.booking as { _id?: { toString(): string } })._id?.toString() ||
+                  '',
+                {
+                  metadata: {
+                    ...(bookingResult.booking.metadata || {}),
+                    cossBookingId: cossBooking.id,
+                    cossSlotStart: startIso,
+                  },
+                } as never,
+              );
+              logger.info(
+                { cossBookingId: cossBooking.id, bookingId: bookingResult.booking.id },
+                'coss scheduling booking linked',
+              );
+            }
+          }
+        } catch (cossError) {
+          logger.warn(
+            { error: cossError, bookingId: bookingResult.booking.id },
+            'coss scheduling booking skipped after local success',
+          );
+        }
       }
 
       // Fonction helper pour calculer l'heure de fin
@@ -330,7 +448,7 @@ Prix de base: ${basePrice}€
 
 Options supplémentaires:
 ${optionsList}
-
+${discountAmount > 0 ? `\nRemise (code ${promotion?.label}): -${discountAmount}€\n` : ''}
 Total: ${totalAmount}€
 
 Informations du bénéficiaire:
@@ -348,7 +466,7 @@ Votre réservation a été confirmée. Vous serez recontacté rapidement pour le
           const clientNotified = await dispatchFacadeNotification({
             recipient: clientEmail,
             type: 'SERVICE_BOOKING_CONFIRMED',
-            template: 'service-booking-confirmed',
+            template: 'service_booking_confirmed',
             payload: {
               title: 'Réservation confirmée - Récapitulatif de commande',
               message: summaryMessage,
@@ -383,7 +501,7 @@ Votre réservation a été confirmée. Vous serez recontacté rapidement pour le
           await dispatchFacadeNotification({
             recipient: data.beneficiaryInfo.email,
             type: 'SERVICE_BOOKING_CONFIRMED',
-            template: 'service-booking-confirmed',
+            template: 'service_booking_confirmed',
             payload: {
               title: 'Réservation confirmée pour vous',
               message: `Une réservation a été effectuée en votre nom pour le service: ${data.selectedService.label}.\n\n${appointmentInfo}\n\nVous serez recontacté rapidement pour le suivi.`,
@@ -848,7 +966,7 @@ Votre réservation a été confirmée. Vous serez recontacté rapidement pour le
               { booking, paymentError },
               'Cannot update booking: ID is missing',
             );
-            throw new Error('Booking ID is missing, cannot update booking');
+            throw new Error('Booking ID is missing, cannot update booking', { cause: paymentError });
           }
           
           await bookingService.updateBooking(bookingId, {

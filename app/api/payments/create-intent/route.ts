@@ -2,10 +2,11 @@
 ;
 
 import { auth } from '@/auth';
-import { handleApiRoute, validateBody } from '@/lib/api/error-handler';
+import { ApiError, handleApiRoute, validateBody } from '@/lib/api/error-handler';
 import { childLogger } from '@/lib/logger';
 import { CreatePaymentIntentSchema, type CreatePaymentIntentInput } from '@/lib/validations/payment.schema';
 import { paymentService } from '@/services/payment/payment.service';
+import { findPromotionCode } from '@/services/promotion/promotion-code.service';
 import { NextRequest } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -39,6 +40,17 @@ export async function POST(req: NextRequest) {
     const currency = data.currency.toLowerCase();
     const email = data.email;
     const metadata = data.metadata;
+
+    // Dernier contrôle avant le débit. Le code inscrit sur le paiement prouve ensuite, à la
+    // réservation, qu'il était utilisable : le client garde sa remise même s'il s'épuise entre-temps.
+    const requestedCode = metadata?.['promotionCode'];
+    if (requestedCode) {
+      const promotion = await findPromotionCode(requestedCode);
+      if (!promotion || promotion.isExhausted || !promotion.isActiveAt(new Date())) {
+        throw new ApiError(409, 'Ce code promotionnel n\'est plus utilisable. Retirez-le pour continuer.');
+      }
+      metadata['promotionCode'] = promotion.label;
+    }
     
     log.info({ 
       amount, 

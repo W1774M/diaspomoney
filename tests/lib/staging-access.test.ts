@@ -47,6 +47,20 @@ describe('handleStagingAccess', () => {
       await handleStagingAccess(new NextRequest(`${BASE}/api/maintenance/purge-audit-logs`, { method: 'POST' })),
     ).toBeNull();
     expect((await handleStagingAccess(new NextRequest(`${BASE}/api/maintenance-x`)))?.status).toBe(401);
+    expect(await handleStagingAccess(new NextRequest(`${BASE}/manifest.webmanifest`))).toBeNull();
+    // Lecture d'une image d'annonce : l'optimiseur Next n'envoie pas le cookie.
+    expect(
+      await handleStagingAccess(
+        new NextRequest(`${BASE}/api/home-announcements/images/6b0dd8034a2b6f1c2679ebed`),
+      ),
+    ).toBeNull();
+    expect(
+      (
+        await handleStagingAccess(
+          new NextRequest(`${BASE}/api/home-announcements/images`, { method: 'POST' }),
+        )
+      )?.status,
+    ).toBe(401);
   });
 
   it('refuse un mauvais mot de passe', async () => {

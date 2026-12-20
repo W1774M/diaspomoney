@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parseProvidersResponse } from "../providers-response";
 
 export interface Provider {
   _id: string;
@@ -53,12 +54,16 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastFiltersRef = useRef<string>("");
 
+  // Les appelants passent souvent un objet recréé à chaque rendu : on dépend de sa
+  // valeur sérialisée, sinon refetch change d'identité et relance la requête.
+  const filtersKey = JSON.stringify(filters);
+
   const fetchProviders = useCallback(async () => {
-    // Créer une clé de cache basée sur les filtres
-    const filtersKey = JSON.stringify(filters);
-    
-    // Vérifier si on a déjà les mêmes filtres
-    if (filtersKey === lastFiltersRef.current && hasInitialized) {
+    const currentFilters = JSON.parse(filtersKey) as ProviderFilters;
+
+    // Vérifier si on a déjà les mêmes filtres (chargés ou en cours de chargement)
+    const inFlight = abortControllerRef.current !== null && !abortControllerRef.current.signal.aborted;
+    if (filtersKey === lastFiltersRef.current && (hasInitialized || inFlight)) {
       return;
     }
     
@@ -79,7 +84,8 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
     }
 
     // Créer un nouveau AbortController
-    abortControllerRef.current = new AbortController();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setLoading(true);
     setError(null);
@@ -89,7 +95,7 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
       const searchParams = new URLSearchParams();
       
       // Ajouter les paramètres de filtrage à l'URL
-      Object.entries(filters).forEach(([key, value]) => {
+      Object.entries(currentFilters).forEach(([key, value]) => {
         if (value !== undefined && value !== null && value !== "") {
           searchParams.append(key, value.toString());
         }
@@ -97,7 +103,7 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
 
       const response = await fetch(
         `/api/providers?${searchParams.toString()}`,
-        { signal: abortControllerRef.current.signal },
+        { signal: controller.signal },
       );
 
       if (!response.ok) {
@@ -107,10 +113,11 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
       const data = await response.json();
       
       if (data.success) {
-        const providersData = data.providers || [];
+        const parsed = parseProvidersResponse<Provider>(data);
+        const providersData = parsed.providers;
         setProviders(providersData);
-        setTotal(data.total || 0);
-        setHasResults(data.hasResults || providersData.length > 0);
+        setTotal(parsed.total);
+        setHasResults(Boolean(data.hasResults) || providersData.length > 0);
         
         // Mettre en cache
         cache.set(filtersKey, {
@@ -130,10 +137,14 @@ export const useProvidersOptimized = (filters: ProviderFilters = {}): UseProvide
       setTotal(0);
       setHasResults(false);
     } finally {
-      setLoading(false);
-      setHasInitialized(true);
+      // Une requête remplacée par une plus récente ne doit pas clore son chargement
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setLoading(false);
+        setHasInitialized(true);
+      }
     }
-  }, [filters, hasInitialized]);
+  }, [filtersKey, hasInitialized]);
 
   // Effet pour déclencher le fetch initial
   useEffect(() => {

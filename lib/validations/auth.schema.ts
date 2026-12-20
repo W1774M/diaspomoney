@@ -80,6 +80,58 @@ export const LoginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const strongPassword = z
+  .string()
+  .min(8, 'Le mot de passe doit contenir au moins 8 caractères')
+  .max(128, 'Le mot de passe est trop long')
+  .regex(/[A-Z]/, 'Le mot de passe doit contenir une majuscule')
+  .regex(/[a-z]/, 'Le mot de passe doit contenir une minuscule')
+  .regex(/\d/, 'Le mot de passe doit contenir un chiffre')
+  .regex(
+    /[!@#$%^&*(),.?":{}|<>]/,
+    'Le mot de passe doit contenir un caractère spécial',
+  );
+
+/**
+ * Schéma pour la mise à jour sécurité (mot de passe et/ou 2FA) depuis Paramètres
+ */
+export const UpdateSecuritySchema = z
+  .object({
+    currentPassword: z.string().default(''),
+    newPassword: z.string().default(''),
+    confirmPassword: z.string().default(''),
+    twoFactorEnabled: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const changingPassword = Boolean(
+      data.newPassword || data.confirmPassword || data.currentPassword,
+    );
+    if (!changingPassword) return;
+
+    if (!data.currentPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Le mot de passe actuel est requis',
+        path: ['currentPassword'],
+      });
+    }
+
+    const passwordResult = strongPassword.safeParse(data.newPassword);
+    if (!passwordResult.success) {
+      for (const issue of passwordResult.error.issues) {
+        ctx.addIssue({ ...issue, path: ['newPassword'] });
+      }
+    }
+
+    if (data.newPassword !== data.confirmPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Les mots de passe ne correspondent pas',
+        path: ['confirmPassword'],
+      });
+    }
+  });
+
 /**
  * Types TypeScript dérivés des schémas
  */
@@ -88,4 +140,5 @@ export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
 export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
 export type CompleteProfileInput = z.infer<typeof CompleteProfileSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
+export type UpdateSecurityInput = z.infer<typeof UpdateSecuritySchema>;
 

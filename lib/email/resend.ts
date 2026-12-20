@@ -11,7 +11,17 @@ import { childLogger } from '@/lib/logger';
 import type { EmailOptions, EmailTemplate } from '@/lib/types';
 import * as Sentry from '@sentry/nextjs';
 import { Resend } from 'resend';
-import { welcomeTemplate, passwordResetTemplate, accountActivationTemplate,paymentConfirmationTemplate, bookingTakeChargeTemplate, paymentLinkTemplate, providerAssignmentTemplate, feedbackRequestTemplate } from './templates';
+import {
+  accountActivationTemplate,
+  appointmentTemplate,
+  bookingTakeChargeTemplate,
+  feedbackRequestTemplate,
+  passwordResetTemplate,
+  paymentConfirmationTemplate,
+  paymentLinkTemplate,
+  providerAssignmentTemplate,
+  welcomeTemplate,
+} from './templates';
 
 const log = childLogger({ component: 'EmailService' });
 
@@ -34,7 +44,6 @@ export const emailTemplates = {
   accountActivation: (name: string, activationUrl: string): EmailTemplate => 
     accountActivationTemplate(name, activationUrl),
   
-  // Templates existants (à migrer progressivement vers des fichiers séparés)
   // Email de confirmation de paiement
   paymentConfirmation: (
     name: string,
@@ -51,91 +60,7 @@ export const emailTemplates = {
     date: string,
     time: string,
     type: 'confirmation' | 'reminder',
-  ): EmailTemplate => ({
-    subject:
-      type === 'confirmation'
-        ? 'Rendez-vous confirmé'
-        : 'Rappel de rendez-vous',
-    html: `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>${
-            type === 'confirmation'
-              ? 'Rendez-vous confirmé'
-              : 'Rappel de rendez-vous'
-          }</title>
-          <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background: #7c3aed; color: white; padding: 20px; text-align: center; }
-            .content { padding: 20px; background: #f8fafc; }
-            .appointment { background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin: 20px 0; }
-            .footer { text-align: center; padding: 20px; color: #64748b; font-size: 14px; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <h1>${
-                type === 'confirmation'
-                  ? '✅ Rendez-vous confirmé'
-                  : '⏰ Rappel de rendez-vous'
-              }</h1>
-            </div>
-            <div class="content">
-              <h2>Bonjour ${name},</h2>
-              <p>${
-                type === 'confirmation'
-                  ? 'Votre rendez-vous a été confirmé avec succès !'
-                  : 'Rappel : vous avez un rendez-vous demain.'
-              }</p>
-              <div class="appointment">
-                <h3>Détails du rendez-vous</h3>
-                <p><strong>Prestataire :</strong> ${provider}</p>
-                <p><strong>Date :</strong> ${date}</p>
-                <p><strong>Heure :</strong> ${time}</p>
-                <p><strong>Statut :</strong> ${
-                  type === 'confirmation' ? '✅ Confirmé' : '⏰ À venir'
-                }</p>
-              </div>
-              <p>Merci de votre confiance !</p>
-            </div>
-            <div class="footer">
-              <p>DiaspoMoney - Connecter l'Europe à l'Afrique</p>
-            </div>
-          </div>
-        </body>
-      </html>
-    `,
-    text: `
-      ${
-        type === 'confirmation'
-          ? 'Rendez-vous confirmé'
-          : 'Rappel de rendez-vous'
-      }
-      
-      Bonjour ${name},
-      
-      ${
-        type === 'confirmation'
-          ? 'Votre rendez-vous a été confirmé avec succès !'
-          : 'Rappel : vous avez un rendez-vous demain.'
-      }
-      
-      Détails du rendez-vous :
-      - Prestataire : ${provider}
-      - Date : ${date}
-      - Heure : ${time}
-      - Statut : ${type === 'confirmation' ? '✅ Confirmé' : '⏰ À venir'}
-      
-      Merci de votre confiance !
-      
-      --
-      DiaspoMoney - Connecter l'Europe à l'Afrique
-    `,
-  }),
+  ): EmailTemplate => appointmentTemplate(name, provider, date, time, type),
 
   // Email de confirmation de prise en charge
   bookingTakeCharge: (

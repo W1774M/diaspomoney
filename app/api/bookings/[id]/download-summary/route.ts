@@ -49,9 +49,9 @@ export async function POST(
     const body = await request.json();
     const parsed = DownloadSummarySchema.safeParse(body);
     if (!parsed.success) {
-      log.warn({ errors: parsed.error.errors }, 'Invalid request body');
+      log.warn({ errors: parsed.error.issues }, 'Invalid request body');
       return NextResponse.json(
-        { error: 'Données invalides', details: parsed.error.errors },
+        { error: 'Données invalides', details: parsed.error.issues },
         { status: 400 },
       );
     }
@@ -75,7 +75,7 @@ export async function POST(
 
     // Générer le PDF avec les éléments sélectionnés
     const { jsPDF } = await import('jspdf');
-    const { applyJSPDFBranding, generateJSPDFFooter } = await import('@/lib/pdf/branding');
+    const { DIASPOMONEY_BRANDING, applyJSPDFBranding, generateJSPDFFooter } = await import('@/lib/pdf/branding');
     const doc = new jsPDF();
     
     // Appliquer le branding DiaspoMoney
@@ -92,14 +92,14 @@ export async function POST(
     
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(102, 126, 234); // Couleur primaire DiaspoMoney
+    doc.setTextColor(DIASPOMONEY_BRANDING.colors.heading);
     doc.text('Résumé de la commande', 20, yPos);
     yPos += 10;
     
     // Ajouter le numéro de réservation
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(0, 0, 0);
+    doc.setTextColor(DIASPOMONEY_BRANDING.colors.text);
     const reservationNumber = booking.reservationNumber || booking.id;
     doc.text(`Numéro de réservation: ${reservationNumber}`, 20, yPos);
     yPos += 10;

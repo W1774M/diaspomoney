@@ -27,6 +27,18 @@ describe('useUsers', () => {
     expect(url).toContain('page=2');
   });
 
+  it('n’appelle l’API que lorsque enabled passe à true', async () => {
+    vi.mocked(fetch).mockResolvedValue(okResponse({ success: true, data: [user('u1')], total: 1 }));
+    const { result, rerender } = renderHook(({ enabled }) => useUsers({ limit: 100, enabled }), {
+      initialProps: { enabled: false },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.users).toHaveLength(1));
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('déduit la page depuis offset et limit', async () => {
     vi.mocked(fetch).mockResolvedValue(okResponse({ success: true, data: [], total: 0 }));
     renderHook(() => useUsers({ limit: 20, offset: 40 }));

@@ -6,6 +6,8 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import type { BookingResponse } from '@/lib/mappers/booking.mapper';
+import { escapeHtml } from '@/lib/email/templates/layout';
+import { DIASPOMONEY_BRANDING } from '@/lib/pdf/branding';
 
 export interface StripePaymentDetails {
   paymentIntentId: string;
@@ -32,7 +34,10 @@ export interface InvoiceData {
   booking: BookingResponse;
   stripeDetails?: StripePaymentDetails | undefined;
   companyInfo: {
+    /** Raison sociale de l'émetteur. */
     name: string;
+    /** Nom commercial affiché en pied de page ; la raison sociale par défaut. */
+    brand?: string;
     address: string;
     city: string;
     postalCode: string;
@@ -45,11 +50,50 @@ export interface InvoiceData {
   };
 }
 
+/** Au-delà de ce rapport à la hauteur A4, la facture passe sur plusieurs pages. */
+const MAX_SHRINK_TO_FIT_RATIO = 1.15;
+
+/** Lit un montant de métadonnée, nombre ou texte (« 1 250,50 € ») ; undefined pour tout autre type. */
+function parseAmount(value: unknown): number | undefined {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return undefined;
+  const amount = parseFloat(value.replace(/[^\d.,]/g, '').replace(',', '.'));
+  return Number.isNaN(amount) ? undefined : amount;
+}
+
+function toCents(amount: number): number {
+  return Math.round(Number(amount.toFixed(2)) * 100); // même arrondi que formatEuros
+}
+
+function formatEuros(amount: number): string {
+  return `${amount.toFixed(2).replace('.', ',')}€`;
+}
+
+/** Options de la réservation (tableau ou JSON) ; null si elles sont absentes ou illisibles. */
+function parseInvoiceOptions(raw: unknown): Array<{ label: string; price: number }> | null {
+  if (!raw) return null;
+  try {
+    const options = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(options)) return null;
+    return options.map((option: any) => ({
+      label: option.label || option.id || 'Option',
+      price: typeof option.price === 'number' ? option.price : parseFloat(option.price) || 0,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Génère le template HTML de la facture
+ * Génère le template HTML de la facture.
+ *
+ * Ce HTML est injecté dans le document de l'application (innerHTML) : toute donnée
+ * variable doit y passer par `escapeHtml`.
  */
 function generateInvoiceHTML(data: InvoiceData): string {
   const { booking, stripeDetails, companyInfo } = data;
+  const { colors, logoPath, logoDimensions, company: platform } = DIASPOMONEY_BRANDING;
+  const footerBrand = companyInfo.brand ?? companyInfo.name;
 
   // Formater les dates
   const issueDate = new Date(booking.createdAt).toLocaleDateString('fr-FR', {
@@ -83,113 +127,70 @@ function generateInvoiceHTML(data: InvoiceData): string {
   const serviceName = booking.metadata?.['serviceLabel'] || booking.serviceId || 'Service';
   const serviceDescription = booking.metadata?.['serviceDescription'] || '';
 
-  // Montants - Calculer à partir de basePrice + optionsPrice - discountAmount si totalAmount n'existe pas
-  let unitPrice = 0;
-  if (booking.metadata?.['totalAmount']) {
-    unitPrice =
-      typeof booking.metadata['totalAmount'] === 'number'
-        ? booking.metadata['totalAmount']
-        : typeof booking.metadata['totalAmount'] === 'string'
-          ? parseFloat(booking.metadata['totalAmount'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-  } else {
-    // Calculer le montant si totalAmount n'existe pas
-    const basePrice =
-      typeof booking.metadata?.['basePrice'] === 'number'
-        ? booking.metadata['basePrice']
-        : typeof booking.metadata?.['basePrice'] === 'string'
-          ? parseFloat(booking.metadata['basePrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : typeof booking.metadata?.['servicePrice'] === 'number'
-            ? booking.metadata['servicePrice']
-            : typeof booking.metadata?.['servicePrice'] === 'string'
-              ? parseFloat(booking.metadata['servicePrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-              : 0;
+  // Montants : le total facturé est totalAmount, sinon basePrice + options - remise
+  const metadata = booking.metadata;
+  const options = parseInvoiceOptions(metadata?.['additionalOptions']);
+  const basePrice = parseAmount(metadata?.['basePrice']) ?? parseAmount(metadata?.['servicePrice']) ?? 0;
+  const optionsPrice = options
+    ? options.reduce((sum, option) => sum + option.price, 0)
+    : (parseAmount(metadata?.['optionsPrice']) ?? 0);
+  const discountAmount = parseAmount(metadata?.['discountAmount']) ?? 0;
+  const computedTotal = basePrice + optionsPrice - discountAmount;
 
-    const optionsPrice = (() => {
-      if (booking.metadata?.['additionalOptions']) {
-        try {
-          const options =
-            typeof booking.metadata['additionalOptions'] === 'string'
-              ? JSON.parse(booking.metadata['additionalOptions'])
-              : booking.metadata['additionalOptions'];
-          if (Array.isArray(options)) {
-            return options.reduce((sum: number, opt: any) => {
-              const optPrice = typeof opt.price === 'number' ? opt.price : parseFloat(opt.price) || 0;
-              return sum + optPrice;
-            }, 0);
-          }
-        } catch {
-          // Ignorer les erreurs de parsing
-        }
-      }
-      return typeof booking.metadata?.['optionsPrice'] === 'number'
-        ? booking.metadata['optionsPrice']
-        : typeof booking.metadata?.['optionsPrice'] === 'string'
-          ? parseFloat(booking.metadata['optionsPrice'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-    })();
-
-    const discountAmount =
-      typeof booking.metadata?.['discountAmount'] === 'number'
-        ? booking.metadata['discountAmount']
-        : typeof booking.metadata?.['discountAmount'] === 'string'
-          ? parseFloat(booking.metadata['discountAmount'].replace(/[^\d.,]/g, '').replace(',', '.'))
-          : 0;
-
-    unitPrice = basePrice + optionsPrice - discountAmount;
-  }
-
-  const quantity = 1;
-  const subtotal = unitPrice;
+  const subtotal = metadata?.['totalAmount'] ? (parseAmount(metadata['totalAmount']) ?? 0) : computedTotal;
   const tax = 0; // TVA à 0% pour les services numériques
   const total = subtotal + tax;
 
-  // Options supplémentaires
-  let additionalOptionsHTML = '';
-  if (booking.metadata?.['additionalOptions']) {
-    try {
-      const options =
-        typeof booking.metadata['additionalOptions'] === 'string'
-          ? JSON.parse(booking.metadata['additionalOptions'])
-          : booking.metadata['additionalOptions'];
+  // Lignes, en centimes pour que leur somme soit exactement le total affiché.
+  // La remise n'est détaillée que si elle est réellement déduite du total enregistré.
+  const subtotalCents = toCents(subtotal);
+  const discountCents =
+    discountAmount > 0 && toCents(computedTotal) === subtotalCents ? toCents(discountAmount) : 0;
+  const optionsCents = (options ?? []).reduce((sum, option) => sum + toCents(option.price), 0);
+  const detailedServiceCents = subtotalCents - optionsCents + discountCents;
+  // Options plus chères que le total (données incohérentes) : les citer sans montant
+  const optionsIncluded = detailedServiceCents < 0;
+  const serviceCents = optionsIncluded ? subtotalCents : detailedServiceCents;
+  const showDiscount = discountCents > 0 && !optionsIncluded;
 
-      if (Array.isArray(options) && options.length > 0) {
-        additionalOptionsHTML = options
-          .map(
-            (opt: any) => {
-              const optPrice = typeof opt.price === 'number' ? opt.price : parseFloat(opt.price) || 0;
-              return `
+  const quantity = 1;
+  const additionalOptionsHTML = (options ?? [])
+    .map(option => {
+      const price = optionsIncluded ? 'Inclus' : formatEuros(option.price);
+      return `
             <tr class="option-row">
-              <td class="option-desc">+ ${opt.label || opt.id || 'Option'}</td>
+              <td class="option-desc">+ ${escapeHtml(option.label)}</td>
               <td class="text-center">1</td>
-              <td class="text-right">${optPrice.toFixed(2).replace('.', ',')}€</td>
-              <td class="text-right">${optPrice.toFixed(2).replace('.', ',')}€</td>
+              <td class="text-right">${price}</td>
+              <td class="text-right">${price}</td>
             </tr>
           `;
-            },
-          )
-          .join('');
-      }
-    } catch (e) {
-      // Ignorer les erreurs de parsing
-    }
-  }
+    })
+    .join('');
+  const discountHTML = showDiscount
+    ? `
+            <tr class="option-row">
+              <td class="option-desc">Remise</td>
+              <td class="text-center">1</td>
+              <td class="text-right">-${formatEuros(discountCents / 100)}</td>
+              <td class="text-right">-${formatEuros(discountCents / 100)}</td>
+            </tr>
+          `
+    : '';
 
   // Informations de paiement Stripe (seront intégrées dans le footer)
   let paymentInfoHTML = '';
-  let hasStripePayment = false;
   if (stripeDetails) {
-    hasStripePayment = true;
     const cardInfo =
       stripeDetails.paymentMethod?.card?.brand && stripeDetails.paymentMethod?.card?.last4
         ? `${stripeDetails.paymentMethod.card.brand.toUpperCase()} •••• ${stripeDetails.paymentMethod.card.last4}`
         : 'Carte bancaire';
 
     paymentInfoHTML = `
-      <p><strong>Transaction ID:</strong> ${stripeDetails.paymentIntentId}</p>
-      <p><strong>Moyen de paiement:</strong> ${cardInfo}</p>
+      <p><strong>Transaction ID:</strong> ${escapeHtml(stripeDetails.paymentIntentId)}</p>
+      <p><strong>Moyen de paiement:</strong> ${escapeHtml(cardInfo)}</p>
       ${paymentDate ? `<p><strong>Date de paiement:</strong> ${paymentDate}</p>` : ''}
-      <p><strong>Statut:</strong> <span class="status-${stripeDetails.status}">${stripeDetails.status === 'succeeded' ? 'Payé' : stripeDetails.status}</span></p>
+      <p><strong>Statut:</strong> <span class="status-${escapeHtml(stripeDetails.status)}">${stripeDetails.status === 'succeeded' ? 'Payé' : escapeHtml(stripeDetails.status)}</span></p>
     `;
   }
 
@@ -215,61 +216,44 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            color: #000000;
-            background: #FAFAFA;
+            color: ${colors.text};
+            background: ${colors.background};
             padding: 15mm;
             width: 210mm;
             min-height: 297mm;
           }
           .invoice-container {
             background: white;
-            padding: 20mm;
+            padding: 15mm 20mm;
             min-height: 267mm;
           }
           .header {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            margin-bottom: 25px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #E5E7EB;
+            margin-bottom: 18px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid ${colors.border};
           }
-          .company-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 12px;
-            padding: 15px 20px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border-radius: 8px;
-            margin-left: -20px;
-            margin-right: -20px;
-            margin-top: -20px;
+          .brand-strip {
+            /* Placé dans la marge haute : n'allonge pas la page */
+            height: 6px;
+            margin-top: -30px;
+            margin-bottom: 24px;
+            background: linear-gradient(135deg, ${colors.accent} 0%, ${colors.primary} 100%);
+            border-radius: 3px;
           }
           .company-logo {
-            font-size: 28px;
-            font-weight: 900;
-            color: #FFFFFF;
-            letter-spacing: -1px;
-          }
-          .company-dot {
-            width: 8px;
-            height: 8px;
-            background: #FF6B35;
-            border-radius: 50%;
-            margin-top: 4px;
-          }
-          .company-name {
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 2px;
-            color: #FFFFFF;
-            text-transform: uppercase;
+            display: block;
+            width: ${logoDimensions.width}px;
+            height: ${logoDimensions.height}px;
+            /* Compense la marge transparente de l'image */
+            margin: -10px 0 -4px -10px;
           }
           .company-info {
             font-size: 9px;
             line-height: 1.8;
-            color: #6B7280;
+            color: ${colors.textLight};
             margin-top: 8px;
           }
           .invoice-title-section {
@@ -278,14 +262,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .invoice-title {
             font-size: 36px;
             font-weight: 900;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 15px;
             letter-spacing: 1px;
           }
           .invoice-details {
             font-size: 9px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .invoice-detail-row {
             margin-bottom: 3px;
@@ -296,10 +280,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .parties-section {
             display: flex;
             justify-content: space-between;
-            margin: 30px 0;
-            padding: 20px 0;
-            border-top: 1px solid #E5E7EB;
-            border-bottom: 1px solid #E5E7EB;
+            margin: 18px 0;
+            padding: 14px 0;
+            border-top: 1px solid ${colors.border};
+            border-bottom: 1px solid ${colors.border};
           }
           .party {
             flex: 1;
@@ -307,7 +291,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .party-title {
             font-size: 9px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 12px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -315,14 +299,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .party-details {
             font-size: 8px;
             line-height: 2;
-            color: #000000;
+            color: ${colors.text};
           }
           .party-name {
             font-weight: 600;
             margin-bottom: 4px;
           }
           .items-section {
-            margin: 30px 0;
+            margin: 18px 0;
           }
           .items-table {
             width: 100%;
@@ -330,14 +314,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
             margin-top: 15px;
           }
           .items-table thead {
-            border-bottom: 1px solid #000000;
+            border-bottom: 1px solid ${colors.accent};
           }
           .items-table th {
             padding: 10px 8px;
             text-align: left;
             font-size: 8px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
             text-transform: uppercase;
             letter-spacing: 0.5px;
             text-decoration: underline;
@@ -349,12 +333,12 @@ function generateInvoiceHTML(data: InvoiceData): string {
             text-align: center;
           }
           .items-table tbody tr {
-            border-bottom: 1px solid #E5E7EB;
+            border-bottom: 1px solid ${colors.border};
           }
           .items-table td {
             padding: 12px 8px;
             font-size: 9px;
-            color: #000000;
+            color: ${colors.text};
             vertical-align: top;
           }
           .items-table td.text-right {
@@ -368,20 +352,20 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           .item-desc-small {
             font-size: 8px;
-            color: #6B7280;
+            color: ${colors.textLight};
             margin-top: 4px;
             font-style: italic;
           }
           .option-row {
-            background: #FAFAFA;
+            background: ${colors.background};
           }
           .option-desc {
             padding-left: 15px;
-            color: #4B5563;
+            color: ${colors.textLight};
             font-size: 8px;
           }
           .totals-section {
-            margin-top: 30px;
+            margin-top: 18px;
             display: flex;
             justify-content: flex-end;
           }
@@ -397,30 +381,30 @@ function generateInvoiceHTML(data: InvoiceData): string {
           }
           .total-label {
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
           }
           .total-value {
             font-weight: 700;
-            color: #000000;
+            color: ${colors.text};
           }
           .total-final {
             margin-top: 10px;
             padding-top: 10px;
-            border-top: 1px solid #000000;
+            border-top: 1px solid ${colors.accent};
             font-size: 11px;
           }
           .total-final .total-label,
           .total-final .total-value {
-            color: #FF6B35;
+            color: ${colors.heading};
             font-weight: 900;
           }
           .footer-section {
-            margin-top: 50px;
+            margin-top: 26px;
             display: flex;
             justify-content: space-between;
             gap: 40px;
             padding-top: 20px;
-            border-top: 1px solid #E5E7EB;
+            border-top: 1px solid ${colors.border};
           }
           .payment-info,
           .terms-info {
@@ -429,7 +413,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .footer-title {
             font-size: 9px;
             font-weight: 700;
-            color: #000000;
+            color: ${colors.heading};
             margin-bottom: 10px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -437,7 +421,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
           .footer-content {
             font-size: 8px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .footer-content p {
             margin-bottom: 4px;
@@ -449,25 +433,25 @@ function generateInvoiceHTML(data: InvoiceData): string {
             margin-bottom: 3px;
           }
           .payment-section {
-            margin: 20px 0;
-            padding: 15px;
-            background: #FFF5F0;
-            border-left: 3px solid #FF6B35;
+            margin: 16px 0;
+            padding: 12px 15px;
+            background: ${colors.soft};
+            border-left: 3px solid ${colors.accent};
           }
           .payment-section-title {
             font-size: 9px;
             font-weight: 700;
             margin-bottom: 8px;
-            color: #000000;
+            color: ${colors.heading};
             text-transform: uppercase;
           }
           .payment-details {
             font-size: 8px;
             line-height: 1.8;
-            color: #000000;
+            color: ${colors.text};
           }
           .status-succeeded {
-            color: #059669;
+            color: ${colors.success};
             font-weight: 700;
           }
         </style>
@@ -475,27 +459,24 @@ function generateInvoiceHTML(data: InvoiceData): string {
       <body>
         <div class="invoice-container">
           <!-- Header -->
+          <div class="brand-strip"></div>
           <div class="header">
             <div>
-              <div class="company-brand">
-                <span class="company-logo">DM</span>
-                <span class="company-dot"></span>
-                <span class="company-name">DIASPOMONEY</span>
-              </div>
+              <img class="company-logo" src="${logoPath}" alt="DiaspoMoney" width="${logoDimensions.width}" height="${logoDimensions.height}">
               <div class="company-info">
-                ${companyInfo.phone ? `Tél: ${companyInfo.phone}<br>` : ''}
-                Email: ${companyInfo.email}<br>
-                ${companyInfo.address}<br>
-                ${companyInfo.postalCode} ${companyInfo.city}, ${companyInfo.country}<br>
-                ${companyInfo.siret ? `SIRET: ${companyInfo.siret}<br>` : ''}
-                ${companyInfo.vatNumber ? `TVA: ${companyInfo.vatNumber}` : ''}
+                ${companyInfo.phone ? `Tél: ${escapeHtml(companyInfo.phone)}<br>` : ''}
+                Email: ${escapeHtml(companyInfo.email)}<br>
+                ${escapeHtml(companyInfo.address)}<br>
+                ${escapeHtml(companyInfo.postalCode)} ${escapeHtml(companyInfo.city)}, ${escapeHtml(companyInfo.country)}<br>
+                ${companyInfo.siret ? `SIRET: ${escapeHtml(companyInfo.siret)}<br>` : ''}
+                ${companyInfo.vatNumber ? `TVA: ${escapeHtml(companyInfo.vatNumber)}` : ''}
               </div>
             </div>
             <div class="invoice-title-section">
               <div class="invoice-title">FACTURE</div>
               <div class="invoice-details">
                 <div class="invoice-detail-row">
-                  <span class="invoice-detail-label">FACTURE N°:</span> ${invoiceNumber}
+                  <span class="invoice-detail-label">FACTURE N°:</span> ${escapeHtml(invoiceNumber)}
                 </div>
                 <div class="invoice-detail-row">
                   <span class="invoice-detail-label">DATE:</span> ${issueDate.replace(/\s/g, ' ')}
@@ -512,19 +493,19 @@ function generateInvoiceHTML(data: InvoiceData): string {
             <div class="party">
               <div class="party-title">ÉMETTEUR:</div>
               <div class="party-details">
-                ${companyInfo.name}<br>
-                ${companyInfo.phone ? `Tél: ${companyInfo.phone}<br>` : ''}
-                Email: ${companyInfo.email}<br>
-                ${companyInfo.address}<br>
-                ${companyInfo.postalCode} ${companyInfo.city}, ${companyInfo.country}
+                ${escapeHtml(companyInfo.name)}<br>
+                ${companyInfo.phone ? `Tél: ${escapeHtml(companyInfo.phone)}<br>` : ''}
+                Email: ${escapeHtml(companyInfo.email)}<br>
+                ${escapeHtml(companyInfo.address)}<br>
+                ${escapeHtml(companyInfo.postalCode)} ${escapeHtml(companyInfo.city)}, ${escapeHtml(companyInfo.country)}
               </div>
             </div>
             <div class="party">
               <div class="party-title">DESTINATAIRE:</div>
               <div class="party-details">
-                <div class="party-name">${clientName}</div>
-                ${clientEmail ? `${clientEmail}<br>` : ''}
-                ${clientPhone ? `Tél: ${clientPhone}` : ''}
+                <div class="party-name">${escapeHtml(clientName)}</div>
+                ${clientEmail ? `${escapeHtml(clientEmail)}<br>` : ''}
+                ${clientPhone ? `Tél: ${escapeHtml(clientPhone)}` : ''}
               </div>
             </div>
           </div>
@@ -552,14 +533,15 @@ function generateInvoiceHTML(data: InvoiceData): string {
               <tbody>
                 <tr>
                   <td class="item-desc">
-                    ${serviceName}
-                    ${serviceDescription ? `<div class="item-desc-small">${serviceDescription}</div>` : ''}
+                    ${escapeHtml(serviceName)}
+                    ${serviceDescription ? `<div class="item-desc-small">${escapeHtml(serviceDescription)}</div>` : ''}
                   </td>
                   <td class="text-center">${quantity}</td>
-                  <td class="text-right">${unitPrice.toFixed(2).replace('.', ',')}€</td>
-                  <td class="text-right">${subtotal.toFixed(2).replace('.', ',')}€</td>
+                  <td class="text-right">${formatEuros(serviceCents / 100)}</td>
+                  <td class="text-right">${formatEuros(serviceCents / 100)}</td>
                 </tr>
                 ${additionalOptionsHTML}
+                ${discountHTML}
               </tbody>
             </table>
           </div>
@@ -569,53 +551,49 @@ function generateInvoiceHTML(data: InvoiceData): string {
             <div class="totals-container">
               <div class="total-row">
                 <span class="total-label">TOTAL HT:</span>
-                <span class="total-value">${subtotal.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(subtotal)}</span>
               </div>
               <div class="total-row">
                 <span class="total-label">TVA:</span>
-                <span class="total-value">${tax.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(tax)}</span>
               </div>
+              ${showDiscount ? '' : `
               <div class="total-row">
                 <span class="total-label">REMISE:</span>
                 <span class="total-value">-</span>
               </div>
+              `}
               <div class="total-row total-final">
                 <span class="total-label">TOTAL TTC:</span>
-                <span class="total-value">${total.toFixed(2).replace('.', ',')}€</span>
+                <span class="total-value">${formatEuros(total)}</span>
               </div>
             </div>
           </div>
 
           <!-- Footer Section -->
           <div class="footer-section">
+            ${stripeDetails ? `
             <div class="payment-info">
               <div class="footer-title">Règlement:</div>
               <div class="footer-content">
-                <p>Par virement bancaire:</p>
+                <p>Par carte bancaire via Stripe:</p>
                 <div class="bank-details">
-                  <div class="bank-detail-row">Banque: DiaspoMoney Bank</div>
-                  <div class="bank-detail-row">IBAN: FR76 XXXX XXXX XXXX XXXX XXXX XX</div>
-                  <div class="bank-detail-row">BIC: DIASFRPPXXX</div>
-                </div>
-                ${hasStripePayment ? `
-                <p style="margin-top: 10px;">Ou par carte bancaire via Stripe:</p>
-                <div class="bank-details">
-                  <div class="bank-detail-row">Transaction: ${stripeDetails?.paymentIntentId}</div>
-                  ${stripeDetails?.paymentMethod?.card ? `
-                  <div class="bank-detail-row">Carte: ${stripeDetails.paymentMethod.card.brand?.toUpperCase()} •••• ${stripeDetails.paymentMethod.card.last4}</div>
+                  <div class="bank-detail-row">Transaction: ${escapeHtml(stripeDetails.paymentIntentId)}</div>
+                  ${stripeDetails.paymentMethod?.card ? `
+                  <div class="bank-detail-row">Carte: ${escapeHtml(stripeDetails.paymentMethod.card.brand?.toUpperCase())} •••• ${escapeHtml(stripeDetails.paymentMethod.card.last4)}</div>
                   ` : ''}
                 </div>
-                ` : ''}
               </div>
             </div>
+            ` : ''}
             <div class="terms-info">
               <div class="footer-title">Termes & Conditions</div>
               <div class="footer-content">
                 <p>En cas de retard de paiement, des pénalités de retard au taux de trois fois le taux d'intérêt légal seront appliquées, ainsi qu'une indemnité forfaitaire pour frais de recouvrement de 40 euros.</p>
                 <p style="margin-top: 8px;">Pour les conditions générales, consultez notre site web: <strong>www.diaspomoney.fr</strong></p>
                 ${booking.metadata?.['notes'] || booking.metadata?.['additionalNotes'] ? `
-                <p style="margin-top: 10px; font-style: italic; color: #6B7280;">
-                  ${(booking.metadata?.['notes'] || booking.metadata?.['additionalNotes']) as string}
+                <p style="margin-top: 10px; font-style: italic; color: ${colors.textLight};">
+                  ${escapeHtml(booking.metadata?.['notes'] || booking.metadata?.['additionalNotes'])}
                 </p>
                 ` : ''}
               </div>
@@ -623,12 +601,12 @@ function generateInvoiceHTML(data: InvoiceData): string {
           </div>
           
           <!-- Branding Footer -->
-          <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #667eea; text-align: center;">
-            <p style="font-size: 10px; color: #667eea; font-weight: 600; margin-bottom: 5px;">
-              ${companyInfo.name} - ${companyInfo.name === 'DiaspoMoney' ? 'Plateforme de services pour la diaspora' : ''}
+          <div style="margin-top: 22px; padding-top: 14px; border-top: 2px solid ${colors.accent}; text-align: center;">
+            <p style="font-size: 10px; color: ${colors.heading}; font-weight: 600; margin-bottom: 5px;">
+              ${escapeHtml(footerBrand)}${footerBrand === platform.name ? ` - ${platform.tagline}` : ''}
             </p>
-            <p style="font-size: 8px; color: #6B7280;">
-              ${companyInfo.email} | ${companyInfo.website || 'www.diaspomoney.fr'}
+            <p style="font-size: 8px; color: ${colors.textLight};">
+              ${escapeHtml(companyInfo.email)} | ${escapeHtml(companyInfo.website || 'www.diaspomoney.fr')}
             </p>
           </div>
         </div>
@@ -677,6 +655,21 @@ export async function generateInvoicePDF(data: InvoiceData): Promise<jsPDF> {
 
     // Si le contenu dépasse une page, diviser en plusieurs pages
     const pageHeight = 297; // A4 height in mm
+
+    // Léger dépassement : réduire pour tenir sur une page plutôt que d'en ajouter une presque vide
+    if (pdfHeight > pageHeight && pdfHeight <= pageHeight * MAX_SHRINK_TO_FIT_RATIO) {
+      const fittedWidth = (pdfWidth * pageHeight) / pdfHeight;
+      doc.addImage(
+        canvas.toDataURL('image/png'),
+        'PNG',
+        (pdfWidth - fittedWidth) / 2,
+        0,
+        fittedWidth,
+        pageHeight,
+      );
+      return doc;
+    }
+
     let heightLeft = pdfHeight;
     let position = 0;
 

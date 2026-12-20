@@ -57,6 +57,11 @@ const userDefinition = {
       type: String,
       enum: ['HEALTH', 'BTP', 'EDUCATION'],
     },
+    // Identifiant lisible des cliniques partenaires (liens /services/health?clinic=<slug>)
+    slug: {
+      type: String,
+      trim: true,
+    },
     specialties: [String],
     description: String,
     rating: {
@@ -100,7 +105,9 @@ const userDefinition = {
     // Adresse professionnelle
     professionalAddress: {
       street: String,
+      district: String,
       city: String,
+      // Code ISO 3166-1 alpha-2 (filtre par pays de la page d'accueil)
       country: String,
       postalCode: String,
       coordinates: {
@@ -194,6 +201,12 @@ const userDefinition = {
           conditions: String,
         },
       ],
+    },
+    // Tarifs de consultation affichés pour les cliniques
+    consultationPrices: {
+      generalist: Number,
+      specialist: Number,
+      currency: String,
     },
     // Documents professionnels
     documents: [
@@ -346,17 +359,12 @@ const UserSchema = new Schema<User>(userDefinition, {
 });
 
 // Hash du mot de passe avant sauvegarde
-UserSchema.pre('save', async function (next) {
+UserSchema.pre('save', async function () {
   const self = this as any;
-  if (!self.isModified('password') || !self.password) return next();
+  if (!self.isModified('password') || !self.password) return;
 
-  try {
-    const salt = await bcrypt.genSalt(12);
-    self.password = await bcrypt.hash(self.password, salt);
-    next();
-  } catch (error) {
-    next(error as Error);
-  }
+  const salt = await bcrypt.genSalt(12);
+  self.password = await bcrypt.hash(self.password, salt);
 });
 
 // Méthode pour comparer les mots de passe
@@ -394,6 +402,7 @@ UserSchema.index({ roles: 1 });
 UserSchema.index({ status: 1 });
 UserSchema.index({ createdAt: -1 });
 UserSchema.index({ specialty: 1 });
+UserSchema.index({ 'providerInfo.slug': 1 }, { sparse: true });
 
 export default mongoose.models['User'] ||
   mongoose.model<User>('User', UserSchema);

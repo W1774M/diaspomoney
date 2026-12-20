@@ -1,8 +1,9 @@
+'use client';
+import { useNotificationManager } from '@/components/ui/Notification';
 /**
  * Education Inquiry Form - DiaspoMoney
  * Formulaire de demande de renseignements éducation
  */
-'use client';
 import {
   Card,
   CardContent,
@@ -11,19 +12,75 @@ import {
   CardTitle,
 } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { PhoneInput } from 'react-international-phone';
 import {
-  Badge,
   BookOpen,
   GraduationCap,
   Mail,
   Phone,
   Users,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button } from '../ui';
+import { Badge } from '../ui/Badge';
 import { Separator } from '../ui/Separator';
 import { Textarea } from '../ui/Textarea';
+
+const STUDENT_TYPES = [
+  { value: 'SELF', label: 'Pour moi-même' },
+  { value: 'CHILD', label: 'Pour mon enfant' },
+  { value: 'DEPENDENT', label: 'Pour un proche' },
+] as const;
+
+const GENDERS = [
+  { value: 'MALE', label: 'Homme' },
+  { value: 'FEMALE', label: 'Femme' },
+  { value: 'OTHER', label: 'Autre' },
+] as const;
+
+const ACADEMIC_LEVELS = [
+  { value: 'Primaire', label: 'Primaire' },
+  { value: 'Collège', label: 'Collège' },
+  { value: 'Seconde', label: 'Seconde' },
+  { value: 'Première', label: 'Première' },
+  { value: 'Terminale', label: 'Terminale' },
+  { value: 'Licence', label: 'Licence' },
+  { value: 'Master', label: 'Master' },
+  { value: 'Doctorat', label: 'Doctorat' },
+  { value: 'Formation adulte', label: 'Formation adulte' },
+] as const;
+
+const DEFAULT_PROGRAMS = [
+  { name: 'Licence en Informatique', level: 'BACHELOR', duration: 36 },
+  { name: 'Master en Gestion', level: 'MASTER', duration: 24 },
+  { name: 'Formation Technique', level: 'CERTIFICATE', duration: 12 },
+] as const;
+
+const LANGUAGES = [
+  { value: 'fr', label: 'Français' },
+  { value: 'en', label: 'Anglais' },
+] as const;
+
+const SCHEDULES = [
+  { value: 'FULL_TIME', label: 'Temps plein' },
+  { value: 'PART_TIME', label: 'Temps partiel' },
+] as const;
+
+const RELATIONSHIPS = [
+  { value: 'PARENT', label: 'Parent' },
+  { value: 'GUARDIAN', label: 'Tuteur' },
+  { value: 'SPOUSE', label: 'Conjoint(e)' },
+  { value: 'SIBLING', label: 'Frère/Sœur' },
+  { value: 'OTHER', label: 'Autre' },
+] as const;
+
+function academicYearOptions(fromYear: number, count = 5): string[] {
+  return Array.from({ length: count }, (_, i) => {
+    const start = fromYear + i;
+    return `${start}-${start + 1}`;
+  });
+}
 
 interface EducationInquiryFormProps {
   school?: {
@@ -79,6 +136,7 @@ interface InquiryFormData {
 export default function EducationInquiryForm({
   school,
 }: EducationInquiryFormProps) {
+  const notifier = useNotificationManager();
   const [formData, setFormData] = useState<InquiryFormData>({
     studentType: 'SELF',
     studentInfo: {
@@ -111,26 +169,14 @@ export default function EducationInquiryForm({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // const _academicLevels = [
-  //   { value: 'PRIMARY', label: 'Primaire' },
-  //   { value: 'SECONDARY', label: 'Secondaire' },
-  //   { value: 'HIGHER', label: 'Supérieur' },
-  //   { value: 'ADULT', label: 'Formation adulte' },
-  // ];
-
-  // const _programs = school?.programs || [
-  //   { name: 'Licence en Informatique', level: 'BACHELOR', duration: 36 },
-  //   { name: 'Master en Gestion', level: 'MASTER', duration: 24 },
-  //   { name: 'Formation Technique', level: 'CERTIFICATE', duration: 12 },
-  // ];
-
-  // const _relationships = [
-  //   { value: 'PARENT', label: 'Parent' },
-  //   { value: 'GUARDIAN', label: 'Tuteur' },
-  //   { value: 'SPOUSE', label: 'Conjoint(e)' },
-  //   { value: 'SIBLING', label: 'Frère/Sœur' },
-  //   { value: 'OTHER', label: 'Autre' },
-  // ];
+  const programs = useMemo(
+    () => (school?.programs?.length ? school.programs : [...DEFAULT_PROGRAMS]),
+    [school?.programs],
+  );
+  const academicYears = useMemo(
+    () => academicYearOptions(new Date().getFullYear()),
+    [],
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,7 +202,7 @@ export default function EducationInquiryForm({
       }
 
       // Afficher un message de succès
-      alert('Votre demande de renseignements a été envoyée avec succès !');
+      notifier.addSuccess('Votre demande de renseignements a été envoyée avec succès !');
 
       // Réinitialiser le formulaire
       setFormData({
@@ -190,11 +236,9 @@ export default function EducationInquiryForm({
       });
     } catch (error) {
       console.error('Erreur envoi demande:', error);
-      alert(
-        error instanceof Error
+      notifier.addError(error instanceof Error
           ? error.message
-          : "Erreur lors de l'envoi de la demande",
-      );
+          : "Erreur lors de l'envoi de la demande");
     } finally {
       setIsSubmitting(false);
     }
@@ -228,21 +272,25 @@ export default function EducationInquiryForm({
               <form onSubmit={handleSubmit} className='space-y-6'>
                 {/* Type d'étudiant */}
                 <div className='space-y-2'>
-                  <label className='text-sm font-medium'>
+                  <label htmlFor='education-inquiry-form-student-type' className='text-sm font-medium'>
                     Type de demande *
                   </label>
-                  <Input
+                  <Select
+                    id='education-inquiry-form-student-type'
                     value={formData.studentType}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    onChange={e =>
                       setFormData(prev => ({
                         ...prev,
-                        studentType: e.target.value as
-                          | 'SELF'
-                          | 'CHILD'
-                          | 'DEPENDENT',
+                        studentType: e.target.value as InquiryFormData['studentType'],
                       }))
                     }
-                  />
+                  >
+                    {STUDENT_TYPES.map(option => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
 
                 {/* Informations de l'étudiant */}
@@ -253,8 +301,8 @@ export default function EducationInquiryForm({
 
                   <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>Prénom *</label>
-                      <Input
+                      <label htmlFor='education-inquiry-form-first-name' className='text-sm font-medium'>Prénom *</label>
+                      <Input id='education-inquiry-form-first-name'
                         placeholder="Prénom de l'étudiant"
                         value={formData.studentInfo.firstName}
                         onChange={e =>
@@ -269,8 +317,8 @@ export default function EducationInquiryForm({
                       />
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>Nom *</label>
-                      <Input
+                      <label htmlFor='education-inquiry-form-last-name' className='text-sm font-medium'>Nom *</label>
+                      <Input id='education-inquiry-form-last-name'
                         placeholder="Nom de l'étudiant"
                         value={formData.studentInfo.lastName}
                         onChange={e =>
@@ -288,10 +336,10 @@ export default function EducationInquiryForm({
 
                   <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-date-of-birth' className='text-sm font-medium'>
                         Date de naissance *
                       </label>
-                      <Input
+                      <Input id='education-inquiry-form-date-of-birth'
                         type='date'
                         value={formData.studentInfo.dateOfBirth}
                         onChange={e =>
@@ -306,31 +354,36 @@ export default function EducationInquiryForm({
                       />
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>Genre *</label>
-                      <Input
+                      <label htmlFor='education-inquiry-form-gender' className='text-sm font-medium'>Genre *</label>
+                      <Select
+                        id='education-inquiry-form-gender'
                         value={formData.studentInfo.gender}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             studentInfo: {
                               ...prev.studentInfo,
-                              gender: e.target.value as
-                                | 'MALE'
-                                | 'FEMALE'
-                                | 'OTHER',
+                              gender: e.target.value as InquiryFormData['studentInfo']['gender'],
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {GENDERS.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                   </div>
 
                   <div className='space-y-2'>
-                    <label className='text-sm font-medium'>Nationalité *</label>
+                    <label htmlFor='education-inquiry-form-nationality' className='text-sm font-medium'>Nationalité *</label>
                     <Input
+                      id='education-inquiry-form-nationality'
+                      placeholder='Ex: Sénégalaise'
                       value={formData.studentInfo.nationality}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      onChange={e =>
                         setFormData(prev => ({
                           ...prev,
                           studentInfo: {
@@ -339,7 +392,6 @@ export default function EducationInquiryForm({
                           },
                         }))
                       }
-                      type='select'
                     />
                   </div>
                 </div>
@@ -352,12 +404,14 @@ export default function EducationInquiryForm({
 
                   <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-current-level' className='text-sm font-medium'>
                         Niveau actuel *
                       </label>
-                      <Input
+                      <Select
+                        id='education-inquiry-form-current-level'
                         value={formData.academicInfo.currentLevel}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        placeholder='Choisir…'
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             academicInfo: {
@@ -366,16 +420,23 @@ export default function EducationInquiryForm({
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {ACADEMIC_LEVELS.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-desired-program' className='text-sm font-medium'>
                         Programme souhaité *
                       </label>
-                      <Input
+                      <Select
+                        id='education-inquiry-form-desired-program'
                         value={formData.academicInfo.desiredProgram}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        placeholder='Choisir…'
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             academicInfo: {
@@ -384,18 +445,25 @@ export default function EducationInquiryForm({
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {programs.map(program => (
+                          <option key={program.name} value={program.name}>
+                            {program.name}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                   </div>
 
                   <div className='space-y-2'>
-                    <label className='text-sm font-medium'>
+                    <label htmlFor='education-inquiry-form-academic-year' className='text-sm font-medium'>
                       Année académique souhaitée *
                     </label>
-                    <Input
+                    <Select
+                      id='education-inquiry-form-academic-year'
                       value={formData.academicInfo.academicYear}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      placeholder='Choisir…'
+                      onChange={e =>
                         setFormData(prev => ({
                           ...prev,
                           academicInfo: {
@@ -404,18 +472,24 @@ export default function EducationInquiryForm({
                           },
                         }))
                       }
-                      type='select'
-                    />
+                    >
+                      {academicYears.map(year => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
 
                   <div className='space-y-2'>
-                    <label className='text-sm font-medium'>
+                    <label htmlFor='education-inquiry-form-previous-education' className='text-sm font-medium'>
                       Formation précédente
                     </label>
-                    <Input
+                    <Textarea
+                      id='education-inquiry-form-previous-education'
                       placeholder='Décrivez votre formation précédente...'
                       value={formData.academicInfo.previousEducation}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      onChange={e =>
                         setFormData(prev => ({
                           ...prev,
                           academicInfo: {
@@ -424,7 +498,7 @@ export default function EducationInquiryForm({
                           },
                         }))
                       }
-                      type='textarea'
+                      rows={3}
                     />
                   </div>
                 </div>
@@ -435,12 +509,13 @@ export default function EducationInquiryForm({
 
                   <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-language' className='text-sm font-medium'>
                         Langue d'enseignement
                       </label>
-                      <Input
+                      <Select
+                        id='education-inquiry-form-language'
                         value={formData.preferences.language}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             preferences: {
@@ -449,16 +524,22 @@ export default function EducationInquiryForm({
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {LANGUAGES.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-schedule' className='text-sm font-medium'>
                         Type de formation
                       </label>
-                      <Input
+                      <Select
+                        id='education-inquiry-form-schedule'
                         value={formData.preferences.schedule}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             preferences: {
@@ -467,16 +548,21 @@ export default function EducationInquiryForm({
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {SCHEDULES.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                   </div>
 
                   <div className='space-y-2'>
-                    <label className='text-sm font-medium'>
+                    <label htmlFor='education-inquiry-form-budget' className='text-sm font-medium'>
                       Budget disponible (XOF)
                     </label>
-                    <Input
+                    <Input id='education-inquiry-form-budget'
                       type='number'
                       placeholder='Ex: 500000'
                       value={formData.preferences.budget || ''}
@@ -502,10 +588,10 @@ export default function EducationInquiryForm({
 
                   <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-name' className='text-sm font-medium'>
                         Nom complet *
                       </label>
-                      <Input
+                      <Input id='education-inquiry-form-name'
                         placeholder='Votre nom'
                         value={formData.contact.name}
                         onChange={e =>
@@ -517,8 +603,8 @@ export default function EducationInquiryForm({
                       />
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>Email *</label>
-                      <Input
+                      <label htmlFor='education-inquiry-form-email' className='text-sm font-medium'>Email *</label>
+                      <Input id='education-inquiry-form-email'
                         type='email'
                         placeholder='votre@email.com'
                         value={formData.contact.email}
@@ -545,16 +631,18 @@ export default function EducationInquiryForm({
                           }))
                         }
                         className="w-full"
-                        inputClassName="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[hsl(25,100%,53%)] focus:border-transparent"
+                        inputClassName="w-full px-3 py-2 border border-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600 focus:border-transparent"
                       />
                     </div>
                     <div className='space-y-2'>
-                      <label className='text-sm font-medium'>
+                      <label htmlFor='education-inquiry-form-relationship' className='text-sm font-medium'>
                         Relation avec l'étudiant
                       </label>
-                      <Input
+                      <Select
+                        id='education-inquiry-form-relationship'
                         value={formData.contact.relationship}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        placeholder='Choisir…'
+                        onChange={e =>
                           setFormData(prev => ({
                             ...prev,
                             contact: {
@@ -563,18 +651,23 @@ export default function EducationInquiryForm({
                             },
                           }))
                         }
-                        type='select'
-                      />
+                      >
+                        {RELATIONSHIPS.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                   </div>
                 </div>
 
                 {/* Questions */}
                 <div className='space-y-2'>
-                  <label className='text-sm font-medium'>
+                  <label htmlFor='education-inquiry-form-questions' className='text-sm font-medium'>
                     Questions spécifiques
                   </label>
-                  <Textarea
+                  <Textarea id='education-inquiry-form-questions'
                     placeholder="Avez-vous des questions spécifiques sur le programme, les frais, les conditions d'admission, etc. ?"
                     value={formData.questions}
                     onChange={e =>
@@ -638,7 +731,7 @@ export default function EducationInquiryForm({
                         href={school.contact.website}
                         target='_blank'
                         rel='noopener noreferrer'
-                        className='text-blue-600 hover:underline'
+                        className='text-brand-700 hover:underline'
                       >
                         Site web
                       </a>

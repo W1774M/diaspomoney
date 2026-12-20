@@ -578,6 +578,7 @@ export class PaymentService {
             currency: evaluation.currency,
             checkoutSessionId: session.id,
             paymentStatus: evaluation.paymentStatus,
+            createdAt: session.created,
           },
           ...(evaluation.error ? { error: evaluation.error } : {}),
         };
@@ -604,6 +605,8 @@ export class PaymentService {
             amount: evaluation.amount,
             currency: evaluation.currency,
             paymentStatus: evaluation.paymentStatus,
+            createdAt: paymentIntent.created,
+            promotionCode: paymentIntent.metadata?.['promotionCode'],
           },
           ...(evaluation.error ? { error: evaluation.error } : {}),
         };

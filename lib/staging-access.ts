@@ -14,7 +14,27 @@ const COOKIE_NAME = 'diaspomoney_staging_access';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 jours
 
 /** Chemins joignables sans mot de passe (appels serveur à serveur). */
-const PUBLIC_PATHS = ['/api/stripe/webhook', '/api/health', '/api/maintenance'];
+const PUBLIC_PATHS = [
+  '/api/stripe/webhook',
+  '/api/health',
+  '/api/maintenance',
+  // Le navigateur charge le manifeste sans le cookie d'accès : une page HTML
+  // à la place du JSON produit « Manifest: Syntax error ».
+  '/manifest.webmanifest',
+];
+
+/**
+ * L'optimiseur `/_next/image` relit l'image par une requête interne sans cookie.
+ * Next y ajoute `x-forwarded-for` (l'adresse du visiteur), donc le proxy la traite
+ * comme une requête externe et répondait 401. Seule la lecture est ouverte :
+ * le téléversement reste derrière le mot de passe.
+ */
+function isOptimizerImageRead(method: string, pathname: string): boolean {
+  return (
+    (method === 'GET' || method === 'HEAD') &&
+    pathname.startsWith('/api/home-announcements/images/')
+  );
+}
 
 function getConfig(): { password: string; secret: string } | null {
   const password = process.env['STAGING_ACCESS_PASSWORD'];
@@ -125,7 +145,10 @@ export async function handleStagingAccess(request: NextRequest): Promise<NextRes
 
   const { pathname, searchParams } = request.nextUrl;
 
-  if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+  if (
+    PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ||
+    isOptimizerImageRead(request.method, pathname)
+  ) {
     return null;
   }
 
