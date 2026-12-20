@@ -32,6 +32,11 @@ describe('Contact support (espace client)', () => {
     expect(container).not.toHaveTextContent(/Téléphone|\+33/);
   });
 
+  it('ouvre la conversation support depuis la carte Chat', () => {
+    render(<DashboardSupportPage />);
+    expect(screen.getByRole('link', { name: 'Ouvrir le chat' })).toHaveAttribute('href', '/dashboard/messaging/support');
+  });
+
   it('envoie le message dans la conversation support et l’annonce', async () => {
     render(<DashboardSupportPage />);
     fillAndSend();

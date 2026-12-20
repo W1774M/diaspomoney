@@ -2,6 +2,7 @@
 
 import { useAuth } from '@/hooks';
 import { Clock, Mail, MessageSquare, Send } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { LEGAL_ENTITY } from '@/lib/legal/company';
@@ -126,9 +127,9 @@ export default function SupportPage() {
           <p className='text-sm text-gray-600 mb-4'>
             Disponible du lundi au vendredi, 9h-18h
           </p>
-          <button className='text-brand-700 hover:underline font-medium'>
+          <Link href='/dashboard/messaging/support' className='text-brand-700 hover:underline font-medium'>
             Ouvrir le chat
-          </button>
+          </Link>
         </div>
       </div>
 
