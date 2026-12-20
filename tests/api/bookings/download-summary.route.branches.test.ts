@@ -58,7 +58,8 @@ const authMock = vi.hoisted(() => ({
 }));
 
 vi.mock('jspdf', () => ({ jsPDF: pdf.jsPDF }));
-vi.mock('@/lib/pdf/branding', () => ({
+vi.mock('@/lib/pdf/branding', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/pdf/branding')>()),
   applyJSPDFBranding: branding.applyJSPDFBranding,
   generateJSPDFFooter: branding.generateJSPDFFooter,
 }));
