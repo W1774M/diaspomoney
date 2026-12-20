@@ -80,7 +80,7 @@ describe('sendNotification : gabarit et enregistrement', () => {
     h.templateRepo.findByNameAndLocale.mockResolvedValueOnce({ subject: 'Salut {{userName}}', content: 'Ligne 1\n{{userName}} {{userName}}' });
     await send();
     expect(h.templateRepo.findByNameAndLocale).toHaveBeenCalledWith('welcome', 'fr');
-    expect(h.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Salut Awa', html: 'Ligne 1<br>Awa Awa', text: 'Ligne 1\nAwa Awa' }));
+    expect(h.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Salut Awa', html: expect.stringContaining('Ligne 1<br>Awa Awa'), text: 'Ligne 1\nAwa Awa' }));
   });
 
   it('trouve aussi les gabarits additionnels', async () => {

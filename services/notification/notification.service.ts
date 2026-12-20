@@ -19,6 +19,7 @@ import { Performance } from '@/lib/decorators/performance.decorator';
 import { Validate } from '@/lib/decorators/validate.decorator';
 import { SendNotificationSchema } from '@/lib/validations/notification-service.schema';
 import { sendEmail } from '@/lib/email/resend';
+import { notificationHtml } from '@/lib/email/templates/notification';
 import { childLogger } from '@/lib/logger';
 import { monitoringManager } from '@/lib/monitoring/advanced-monitoring';
 import type {
@@ -1101,7 +1102,7 @@ export class NotificationService {
       const emailSent = await sendEmail({
         to: recipientEmail,
         subject: notification.subject,
-        html: notification.content.replace(/\n/g, '<br>'),
+        html: notificationHtml(notification.subject, notification.content),
         text: notification.content,
         tags: [
           { name: 'notification_type', value: notification.type },

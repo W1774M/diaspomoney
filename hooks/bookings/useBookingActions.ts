@@ -9,6 +9,7 @@ import { useNotificationManager } from '@/components/ui/Notification';
 import { BOOKING_STATUSES } from '@/lib/constants';
 import { sendBookingTakeChargeEmail } from '@/lib/email/resend';
 import { generateInvoicePDF, getStripePaymentDetails, type InvoiceData } from '@/lib/invoice-pdf-generator';
+import { LEGAL_ENTITY } from '@/lib/legal/company';
 import { formatReservationNumber } from '@/lib/utils/booking.utils';
 import type { BookingResponse } from '@/lib/mappers/booking.mapper';
 
@@ -166,17 +167,18 @@ export function useBookingActions({
         }
       }
 
-      const companyInfo = {
-        name: 'DiaspoMoney',
-        address: '123 Rue de l\'Innovation',
-        city: 'Paris',
-        postalCode: '75001',
-        country: 'France',
-        email: 'contact@diaspomoney.fr',
-        phone: '+33 1 23 45 67 89',
-        siret: '123 456 789 00012',
-        vatNumber: 'FR12 345678901',
-        website: 'https://diaspomoney.fr',
+      // Émetteur légal ; le n° de TVA n'apparaît que s'il est attribué
+      const companyInfo: InvoiceData['companyInfo'] = {
+        name: `${LEGAL_ENTITY.name} (${LEGAL_ENTITY.legalForm})`,
+        brand: LEGAL_ENTITY.brand,
+        address: LEGAL_ENTITY.address.street,
+        city: LEGAL_ENTITY.address.city,
+        postalCode: LEGAL_ENTITY.address.postalCode,
+        country: LEGAL_ENTITY.address.country,
+        email: LEGAL_ENTITY.email,
+        siret: LEGAL_ENTITY.siret,
+        ...(LEGAL_ENTITY.vatNumber && { vatNumber: LEGAL_ENTITY.vatNumber }),
+        website: LEGAL_ENTITY.website,
       };
 
       const invoiceData: InvoiceData = {

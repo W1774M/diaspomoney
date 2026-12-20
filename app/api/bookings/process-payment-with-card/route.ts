@@ -9,6 +9,7 @@ import { handleApiRoute, ApiErrors, validateBody } from '@/lib/api/error-handler
 import { ConfirmPaymentSchema, type ConfirmPaymentInput } from '@/lib/validations/booking-payment.schema';
 import { serviceBookingFacade } from '@/facades/service-booking.facade';
 import { emailService } from '@/services/email/email.service';
+import { bookingConfirmationTemplate } from '@/lib/email/templates';
 import { getStripeInstance } from '@/lib/stripe-config';
 import { logger } from '@/lib/logger';
 import { NextRequest } from 'next/server';
@@ -289,91 +290,15 @@ export async function POST(request: NextRequest) {
           ? `${appointment.requester.firstName} ${appointment.requester.lastName}`
           : 'Client';
 
-        const emailSubject = `Confirmation de réservation - ${reservationNumber} - DiaspoMoney`;
-
-        const emailHTML = `
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Confirmation de réservation - DiaspoMoney</title>
-    <style>
-        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
-        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
-        .section { background: white; margin: 20px 0; padding: 20px; border-radius: 8px; border-left: 4px solid #667eea; }
-        .highlight { background: #e3f2fd; padding: 15px; border-radius: 5px; margin: 15px 0; }
-        .price { font-size: 24px; font-weight: bold; color: #667eea; }
-        .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>🎉 Confirmation de réservation</h1>
-            <p>Votre réservation a été confirmée avec succès !</p>
-        </div>
-        
-        <div class="content">
-            <div class="highlight">
-                <h2>Numéro de réservation : ${reservationNumber}</h2>
-                <p>Date et heure : ${formattedDate}</p>
-            </div>
-
-            <div class="section">
-                <h3>📋 Détails de la réservation</h3>
-                <p><strong>Service :</strong> ${appointment.selectedService?.name || 'N/A'}</p>
-                <p><strong>Prestataire :</strong> ${appointment.provider?.name || 'N/A'}</p>
-                <p><strong>Prix :</strong> <span class="price">${paymentData.amount} ${paymentData.currency}</span></p>
-                <p><strong>Statut :</strong> <span style="color: green; font-weight: bold;">✅ Paiement confirmé</span></p>
-            </div>
-
-            <div class="section">
-                <h3>ℹ️ Informations importantes</h3>
-                <ul>
-                    <li>Présentez-vous 10 minutes avant l'heure du rendez-vous</li>
-                    <li>Apportez une pièce d'identité</li>
-                    <li>Annulation gratuite possible jusqu'à 24h avant le rendez-vous</li>
-                    <li>En cas de problème, contactez-nous au support</li>
-                </ul>
-            </div>
-        </div>
-
-        <div class="footer">
-            <p>Ce message a été envoyé automatiquement par DiaspoMoney</p>
-            <p>Pour toute question, contactez-nous à contact@diaspomoney.fr</p>
-            <p>© 2024 DiaspoMoney - Tous droits réservés</p>
-        </div>
-    </div>
-</body>
-</html>
-        `;
-
-        const emailText = `
-Confirmation de réservation - ${reservationNumber}
-
-Bonjour ${requesterName},
-
-Votre réservation a été confirmée avec succès !
-
-Numéro de réservation : ${reservationNumber}
-Date et heure : ${formattedDate}
-Service : ${appointment.selectedService?.name || 'N/A'}
-Prestataire : ${appointment.provider?.name || 'N/A'}
-Prix : ${paymentData.amount} ${paymentData.currency}
-Statut : ✅ Paiement confirmé
-
-Informations importantes :
-- Présentez-vous 10 minutes avant l'heure du rendez-vous
-- Apportez une pièce d'identité
-- Annulation gratuite possible jusqu'à 24h avant le rendez-vous
-- En cas de problème, contactez-nous au support
-
-Cordialement,
-L'équipe DiaspoMoney
-        `;
+        const email = bookingConfirmationTemplate({
+          name: requesterName,
+          reservationNumber,
+          serviceName: appointment.selectedService?.name || 'N/A',
+          providerName: appointment.provider?.name || 'N/A',
+          date: formattedDate,
+          price: `${paymentData.amount} ${paymentData.currency}`,
+          withInstructions: true,
+        });
 
         // Envoyer les emails via EmailService
         const contactEmail = process.env['EMAIL_CONTACT'] || 'contact@diaspomoney.fr';
@@ -386,9 +311,9 @@ L'équipe DiaspoMoney
           emailPromises.push(
             emailService.sendCustomEmail(
               contactEmail,
-              emailSubject,
-              emailHTML,
-              emailText,
+              email.subject,
+              email.html,
+              email.text,
             ),
           );
         }
@@ -398,9 +323,9 @@ L'équipe DiaspoMoney
           emailPromises.push(
             emailService.sendCustomEmail(
               requesterEmail,
-              emailSubject,
-              emailHTML,
-              emailText,
+              email.subject,
+              email.html,
+              email.text,
             ),
           );
         }

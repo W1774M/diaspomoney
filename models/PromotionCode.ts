@@ -13,6 +13,7 @@ export interface PromotionCodeDocument extends Document {
   status: PromotionCodeStatus;
   usageCount: number;
   maxUsage: number | null;
+  usedByPayments?: string[];
   createdBy?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -64,6 +65,12 @@ const PromotionCodeSchema = new Schema(
       type: Number,
       default: null, // null = usage illimité
       min: 1,
+    },
+    // Paiements déjà comptés dans usageCount : une demande renvoyée ne compte pas deux fois
+    usedByPayments: {
+      type: [String],
+      default: [],
+      select: false,
     },
     createdBy: {
       type: String, // ID de l'admin qui a créé le code

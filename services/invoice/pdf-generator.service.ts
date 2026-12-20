@@ -130,7 +130,7 @@ export class PDFGeneratorService {
       doc
         .fontSize(12)
         .font('Helvetica-Bold')
-        .fillColor(DIASPOMONEY_BRANDING.colors.primary)
+        .fillColor(DIASPOMONEY_BRANDING.colors.heading)
         .text(DIASPOMONEY_BRANDING.company.name, { align: 'left' })
         .font('Helvetica')
         .fontSize(10)
@@ -251,6 +251,7 @@ export class PDFGeneratorService {
             align: 'right',
           });
         doc
+          .strokeColor(DIASPOMONEY_BRANDING.colors.accent)
           .moveTo(tableStartX, y + 20)
           .lineTo(tableStartX + tableWidth, y + 20)
           .stroke();
@@ -297,6 +298,7 @@ export class PDFGeneratorService {
       }
       const totalsY = currentY + 10;
       doc
+        .strokeColor(DIASPOMONEY_BRANDING.colors.accent)
         .moveTo(tableStartX + 300, totalsY)
         .lineTo(tableStartX + tableWidth, totalsY)
         .stroke();
@@ -366,7 +368,7 @@ export class PDFGeneratorService {
       doc
         .fontSize(10)
         .font('Helvetica')
-        .fillColor(DIASPOMONEY_BRANDING.colors.primary)
+        .fillColor(DIASPOMONEY_BRANDING.colors.heading)
         .text('Merci pour votre confiance !', tableStartX, doc.y, { align: 'center', width: tableWidth })
         .fillColor(DIASPOMONEY_BRANDING.colors.text);
 

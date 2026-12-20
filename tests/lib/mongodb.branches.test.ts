@@ -247,4 +247,43 @@ describe('mongodb', () => {
     expect(legacy.default).toBe(mod.default);
     expect(legacy.getMongoDb).toBe(mod.getDatabase);
   });
+
+  it('applique les délais mongoose par défaut et ferme sans connexion mongoose', async () => {
+    state.options = undefined;
+    const mod = await load();
+    await mod.default();
+    expect(state.mongooseConnect).toHaveBeenCalledWith(
+      'mongodb://config/diaspomoney',
+      expect.objectContaining({
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        connectTimeoutMS: 10000,
+      }),
+    );
+
+    clearGlobals();
+    state.options = {
+      maxPoolSize: 0,
+      serverSelectionTimeoutMS: 0,
+      socketTimeoutMS: 0,
+      connectTimeoutMS: 0,
+    };
+    const partial = await load();
+    await partial.default();
+    expect(state.mongooseConnect.mock.calls.at(-1)?.[1]).toMatchObject({
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      connectTimeoutMS: 10000,
+    });
+
+    clearGlobals();
+    const close = vi.fn().mockResolvedValue(undefined);
+    state.connect.mockResolvedValue({ close, db: () => ({ collection: () => ({}) }) });
+    const bare = await load();
+    await bare.getMongoClient();
+    await bare.closeConnection();
+    expect(close).toHaveBeenCalled();
+  });
 });
